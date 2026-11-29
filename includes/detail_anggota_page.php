@@ -329,7 +329,7 @@ $aksiCepat = [
                             <div class="ui-member-profile">
                                 <div class="ui-member-profile-avatar<?php echo $foto_nasabah !== '' ? ' has-photo' : ''; ?>" aria-hidden="true">
                                     <?php if ($foto_nasabah !== ''): ?>
-                                        <img src="<?php echo htmlspecialchars(urlFoto($foto_nasabah)); ?>" alt="" loading="lazy" onerror="this.remove(); this.parentElement.classList.remove('has-photo'); this.parentElement.textContent=<?php echo json_encode($inisial, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;">
+                                        <img src="<?php echo htmlspecialchars(urlFoto($foto_nasabah)); ?>" alt="" loading="lazy" onerror="var avatar=this.parentElement; this.remove(); avatar.classList.remove('has-photo'); avatar.textContent=<?php echo htmlspecialchars(json_encode($inisial, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>;">
                                     <?php else: ?>
                                         <?php echo htmlspecialchars($inisial); ?>
                                     <?php endif; ?>

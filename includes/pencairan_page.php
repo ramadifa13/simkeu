@@ -206,7 +206,10 @@ if ($_POST && isset($_POST['proses_pencairan'])) {
         }
         $mundur = $tgl_cair < date('Y-m-d') ? 1 : 0;
 
-        $jumlah_cicilan = hitungDariPinjaman($pengajuan)['jumlah_cicilan'];
+        $hitungPengajuanCair = !empty($pengajuan['memerlukan_jaminan'])
+            ? hitungPinjamanGadai($pengajuan['jumlah_pinjaman'], $pengajuan['bunga'], $pengajuan['tenor'], $pengajuan['frekuensi'] ?? 'bulanan')
+            : hitungDariPinjaman($pengajuan);
+        $jumlah_cicilan = $hitungPengajuanCair['jumlah_cicilan'];
         $sudah_dibayar = isset($_POST['sudah_dibayar']) && $_POST['sudah_dibayar'] !== '' ? (int) $_POST['sudah_dibayar'] : 0;
         if ($sudah_dibayar < 0 || $sudah_dibayar > $jumlah_cicilan) {
             throw new Exception("Cicilan yang sudah dibayar harus 0 sampai $jumlah_cicilan");
@@ -245,6 +248,8 @@ if ($_POST && isset($_POST['proses_pencairan'])) {
         }
 
         $nama_teller = $_SESSION['nama_lengkap'] ?? ($_SESSION['username'] ?? 'Teller');
+        $pengajuan['memerlukan_jaminan'] = $adalah_gadai ? 1 : 0;
+        $pengajuan['bunga_dasar'] = (float)($pengajuan['bunga'] ?? 15);
         $hitung_surat = hitungDariPinjaman($pengajuan);
         $stmtJadwal = $db->prepare("SELECT angsuran_ke,pokok,bunga,jumlah_angsuran,tanggal_jatuh_tempo FROM angsuran WHERE pinjaman_id=? ORDER BY angsuran_ke");
         $stmtJadwal->execute([$pinjaman_id]);
@@ -519,11 +524,11 @@ $statusClassMap = [
                                                         'data-kode' => $pengajuan['kode_pengajuan'],
                                                         'data-jumlah' => $pengajuan['jumlah_pinjaman'],
                                                         'data-tgl-pengajuan' => date('Y-m-d', strtotime($pengajuan['tanggal_pengajuan'])),
-                                                        'data-cicilan' => (int)hitungDariPinjaman($pengajuan)['jumlah_cicilan'],
+                                                        'data-cicilan' => (int)(!empty($pengajuan['memerlukan_jaminan']) ? hitungPinjamanGadai($pengajuan['jumlah_pinjaman'],$pengajuan['bunga'],$pengajuan['tenor'],$pengajuan['frekuensi']??'bulanan')['jumlah_cicilan'] : hitungDariPinjaman($pengajuan)['jumlah_cicilan']),
                                                         'data-frekuensi' => isset($pengajuan['frekuensi']) ? $pengajuan['frekuensi'] : 'bulanan',
                                                         'data-gadai' => !empty($pengajuan['memerlukan_jaminan']) ? '1' : '0',
                                                         'data-jenis-barang' => $pengajuan['jenis_barang'] ?: 'barang',
-                                                        'data-ringkas' => labelTenorRow($pengajuan) . ' | ' . ringkasanAngsuran(hitungDariPinjaman($pengajuan)),
+                                                        'data-ringkas' => labelTenorRow($pengajuan) . ' | ' . ringkasanAngsuran(!empty($pengajuan['memerlukan_jaminan']) ? hitungPinjamanGadai($pengajuan['jumlah_pinjaman'],$pengajuan['bunga'],$pengajuan['tenor'],$pengajuan['frekuensi']??'bulanan') : hitungDariPinjaman($pengajuan)),
                                                     ],
                                                 ];
                                             }
@@ -638,14 +643,15 @@ $statusClassMap = [
                                                     'target' => '_blank',
                                                     'title' => 'PDF arsip untuk ' . (string)$pengajuan['kode_pinjaman'],
                                                 ];
-                                            } else {
-                                                // Migrasi / pencairan lama tanpa arsip TTD: tetap bisa cetak dari data pengajuan.
+                                            }
+                                            if (empty($pengajuan['perjanjian_id'])) {
                                                 $menuItems[] = [
                                                     'label' => 'PDF perjanjian',
                                                     'icon' => 'ti ti-file-type-pdf',
-                                                    'href' => 'cetak_draft_perjanjian.php?id=' . (int)$pengajuan['id'],
+                                                    'href' => 'cetak_perjanjian.php?id=' . (int)$pengajuan['pinjaman_id']
+                                                        . '&kode=' . rawurlencode((string)$pengajuan['kode_pinjaman']),
                                                     'target' => '_blank',
-                                                    'title' => 'Arsip TTD digital belum ada — cetak dari data pinjaman',
+                                                    'title' => 'Cetak dari data pinjaman karena arsip digital belum ada',
                                                 ];
                                             }
                                         }

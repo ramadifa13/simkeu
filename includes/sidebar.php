@@ -123,7 +123,7 @@ if ($current_role === 'teller') {
             <div class="sk-side-user d-none d-md-flex">
                 <span class="sk-side-avatar<?= $sidebar_foto !== '' ? ' has-photo' : '' ?>">
                     <?php if ($sidebar_foto !== ''): ?>
-                        <img src="<?= htmlspecialchars(urlFoto($sidebar_foto)) ?>" alt="" loading="lazy" onerror="this.remove(); this.parentElement.classList.remove('has-photo'); this.parentElement.textContent=<?= json_encode($sidebar_inisial, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;">
+                        <img src="<?= htmlspecialchars(urlFoto($sidebar_foto)) ?>" alt="" loading="lazy" onerror="var avatar=this.parentElement; this.remove(); avatar.classList.remove('has-photo'); avatar.textContent=<?= htmlspecialchars(json_encode($sidebar_inisial, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>;">
                     <?php else: ?>
                         <?= htmlspecialchars($sidebar_inisial) ?>
                     <?php endif; ?>

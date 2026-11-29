@@ -233,7 +233,7 @@ function layananHitungNotifikasi($db, $role, $userId = 0) {
             'anggota_pengajuan' => (int)$db->query("SELECT id FROM pengajuan_pinjaman WHERE anggota_id=".(int)$anggotaId." AND status='menunggu' ORDER BY id DESC LIMIT 1")->fetchColumn(),
             'anggota_pencairan' => (int)$db->query("SELECT pp.id FROM pengajuan_pinjaman pp WHERE pp.anggota_id=".(int)$anggotaId." AND pp.status='disetujui' AND NOT EXISTS(SELECT 1 FROM pinjaman p WHERE p.pengajuan_id=pp.id) ORDER BY pp.id DESC LIMIT 1")->fetchColumn(),
             'anggota_batal_cair' => (int)$db->query("SELECT id FROM pengajuan_pinjaman WHERE anggota_id=".(int)$anggotaId." AND status='batal_cair' ORDER BY tanggal_persetujuan DESC, id DESC LIMIT 1")->fetchColumn(),
-            'anggota_jaminan' => (int)$db->query("SELECT k.pinjaman_id FROM layanan_jaminan_kembali k JOIN pinjaman p ON p.id=k.pinjaman_id WHERE p.anggota_id=".(int)$anggotaId." AND k.status IN ('menunggu','pengecekan','disetujui','ditolak','diserahkan') ORDER BY COALESCE(k.diperiksa_at,k.created_at) DESC,k.id DESC LIMIT 1")->fetchColumn(),
+            'anggota_jaminan' => (int)$db->query("SELECT k.pinjaman_id FROM layanan_jaminan_kembali k JOIN pinjaman p ON p.id=k.pinjaman_id WHERE p.anggota_id=".(int)$anggotaId." AND k.status IN ('menunggu','pengecekan','disetujui','ditolak','diserahkan') ORDER BY COALESCE(k.diperiksa_at,k.diserahkan_at) DESC,k.id DESC LIMIT 1")->fetchColumn(),
         ];
         $hasil['total']=array_sum(array_intersect_key($hasil,$queries));
         return $hasil;

@@ -314,6 +314,11 @@ $renderAngsuranTable = static function (array $rows, string $emptyMsg): void {
                                     <div class="progress"><div class="progress-bar bg-success" style="width: <?php echo (float) $progress; ?>%"></div></div>
                                 </div>
                                 <?php endif; ?>
+                                <?php if (in_array($status, ['aktif','macet'], true) && $total_tagihan > 0): ?>
+                                <a class="btn btn-sm btn-outline-primary mt-2" href="transfer_angsuran.php?pinjaman_id=<?php echo (int)$pinjaman['id']; ?>">
+                                    <i class="ti ti-building-bank me-1" aria-hidden="true"></i>Bayar via transfer
+                                </a>
+                                <?php endif; ?>
                             </article>
                             <?php endforeach; ?>
                         </div>
@@ -397,7 +402,7 @@ $renderAngsuranTable = static function (array $rows, string $emptyMsg): void {
                     <i class="ti ti-info-circle" aria-hidden="true"></i>
                     <div>
                         <strong>Informasi</strong>
-                        <span>Halaman ini hanya menampilkan riwayat. Pembayaran angsuran dilakukan melalui teller koperasi.</span>
+                        <span>Angsuran dapat dibayar melalui Teller atau diajukan lewat transfer pada aksi setiap pinjaman.</span>
                     </div>
                 </div>
             </div>

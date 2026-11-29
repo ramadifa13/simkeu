@@ -11,7 +11,7 @@ function hitungJumlahCicilan(tenorBulan, frekuensi) {
 
 function biayaMingguanGadai(pokok) {
     if (pokok < 1000000 || pokok % 1000000 !== 0) return null;
-    return 5000 + (pokok / 1000000 * 5000);
+    return (pokok / 1000000) * 10000;
 }
 
 function hitungPinjamanGadai(pokok, bungaDasar, tenorBulan, frekuensi) {
@@ -20,11 +20,23 @@ function hitungPinjamanGadai(pokok, bungaDasar, tenorBulan, frekuensi) {
     // Biaya tetap dihitung untuk setiap minggu tenor, terlepas dari frekuensi setoran.
     var tambahanMingguan = biaya * Math.max(0, parseInt(tenorBulan, 10) || 0) * 4;
     var tambahanTenor = tenorBulan > 2 ? (pokok / 1000000) * 10000 * tenorBulan : 0;
-    var tambahan = tambahanMingguan + tambahanTenor;
     var bungaDasarNominal = Math.round(pokok * bungaDasar / 100);
-    var bungaEfektif = ((bungaDasarNominal + tambahan) / pokok) * 100;
-    var hasil = hitungPinjaman(pokok, bungaEfektif, tenorBulan, frekuensi, 'flat');
+    var tambahan = tambahanMingguan + tambahanTenor;
+    var total = pokok + bungaDasarNominal + tambahan;
+    var jumlahCicilan = hitungJumlahCicilan(tenorBulan, frekuensi);
+    var cicilan = Math.round(total / jumlahCicilan);
+    var pokokCicilan = Math.round(pokok / jumlahCicilan);
+    var rincian = [], sumJumlah = 0, sumPokok = 0;
+    for (var i = 1; i <= jumlahCicilan; i++) {
+        var jumlah = i < jumlahCicilan ? cicilan : total - sumJumlah;
+        var pokokI = i < jumlahCicilan ? pokokCicilan : pokok - sumPokok;
+        rincian.push({ke:i,pokok:pokokI,bunga:jumlah-pokokI,jumlah:jumlah});
+        sumJumlah += jumlah; sumPokok += pokokI;
+    }
+    var hasil = {pokok:pokok,bungaPersen:((bungaDasarNominal+tambahan)/pokok)*100,frekuensi:frekuensi,tenor:tenorBulan,jumlahCicilan:jumlahCicilan,totalBunga:bungaDasarNominal+tambahan,total:total,angsuran:rincian[0].jumlah,rincian:rincian};
     hasil.biayaMingguanGadai = biaya;
+    hasil.biayaTenorGadai = tambahanTenor;
+    hasil.totalBungaDasarGadai = Math.round(Number(pokok) * Number(bungaDasar) / 100);
     hasil.tambahanGadai = tambahan;
     hasil.tambahanMingguanGadai = tambahanMingguan;
     hasil.tambahanTenorGadai = tambahanTenor;

@@ -11,7 +11,7 @@ $pinjaman_id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $stmt = $db->prepare("SELECT p.*, pp.kode_pengajuan, pp.tujuan_pinjaman,
                              a.nama_lengkap,
                              CASE WHEN jp.memerlukan_jaminan = 1 THEN COALESCE(a.kode_anggota_jaminan, a.kode_anggota) ELSE a.kode_anggota END AS kode_anggota,
-                             jp.nama_jenis
+                             jp.nama_jenis, jp.memerlukan_jaminan
                       FROM pinjaman p
                       JOIN pengajuan_pinjaman pp ON p.pengajuan_id = pp.id
                       JOIN anggota a ON p.anggota_id = a.id
@@ -29,7 +29,9 @@ if (!$koperasi) {
     $koperasi = ['nama' => 'Koperasi Simpan Pinjam Sejahtera', 'alamat' => '-', 'telepon' => '-', 'email' => '-'];
 }
 
-$hitung = hitungDariPinjaman($slip);
+$hitung = !empty($slip['memerlukan_jaminan'])
+    ? hitungPinjamanGadai($slip['jumlah_pinjaman'], $slip['bunga'], $slip['tenor'], $slip['frekuensi'] ?? 'bulanan')
+    : hitungDariPinjaman($slip);
 $e = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
 ?>
 <!DOCTYPE html>

@@ -45,7 +45,11 @@ try {
     ditolakLayanan(function()use($db,$id,&$files){prosesLayanan($db,'proses_lunas',$id,$files);},'Bayar sisa denda');
     $a=$db->query("SELECT id FROM angsuran WHERE pinjaman_id=".(int)$id." AND status<>'lunas' LIMIT 1")->fetchColumn();
     $_POST=['angsuran_id'=>$a,'jumlah'=>'50001','metode'=>'cash'];ditolakLayanan(function()use($db,$id,&$files){prosesLayanan($db,'bayar_denda',$id,$files);},'melebihi sisa denda');
-    $_POST=['angsuran_id'=>$a,'jumlah'=>'1000','metode'=>'cash'];ditolakLayanan(function()use($db,$id,&$files){prosesLayanan($db,'bayar_denda',$id,$files);},'Bukti pembayaran denda wajib');
+    $db->exec('SAVEPOINT audit_bayar_denda');
+    $_POST=['angsuran_id'=>$a,'jumlah'=>'1000','metode'=>'cash'];prosesLayanan($db,'bayar_denda',$id,$files);
+    $proof=$db->prepare('SELECT bukti FROM layanan_bayar_denda WHERE angsuran_id=? ORDER BY id DESC LIMIT 1');$proof->execute([$a]);
+    checkLayanan($proof->fetchColumn()===null,'Pembayaran denda berhasil tanpa foto');
+    $db->exec('ROLLBACK TO SAVEPOINT audit_bayar_denda');
     $_POST=['angsuran_id'=>$a,'jumlah'=>'1000','metode'=>'cash','diskon'=>'100'];
     ditolakLayanan(function()use($db,$id,&$files){prosesLayanan($db,'bayar_denda',$id,$files);},'hanya untuk Admin');
     // Ledger denda: bayar terpisah harus mengurangi sisa tagihan sekali saja.

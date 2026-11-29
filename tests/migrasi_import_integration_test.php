@@ -1,5 +1,9 @@
 <?php
 /** Jalankan dengan DB_NAME=simkeu_import_test php tests/migrasi_import_integration_test.php */
+if (!getenv('DB_NAME') || stripos(getenv('DB_NAME'), 'test') === false) {
+    fwrite(STDERR, "Gunakan database salinan test.\n");
+    exit(1);
+}
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../includes/migrasi_import_service.php';
 

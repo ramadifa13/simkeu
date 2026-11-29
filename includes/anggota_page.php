@@ -485,7 +485,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                             <div class="ui-members-person">
                                                 <span class="ui-members-avatar<?php echo $fotoNasabah !== '' ? ' has-photo' : ''; ?>" aria-hidden="true">
                                                     <?php if ($fotoNasabah !== ''): ?>
-                                                        <img src="<?php echo htmlspecialchars(urlFoto($fotoNasabah)); ?>" alt="" loading="lazy" onerror="this.remove(); this.parentElement.classList.remove('has-photo'); this.parentElement.textContent=<?php echo json_encode($initials, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;">
+                                                        <img src="<?php echo htmlspecialchars(urlFoto($fotoNasabah)); ?>" alt="" loading="lazy" onerror="var avatar=this.parentElement; this.remove(); avatar.classList.remove('has-photo'); avatar.textContent=<?php echo htmlspecialchars(json_encode($initials, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>;">
                                                     <?php else: ?>
                                                         <?php echo htmlspecialchars($initials); ?>
                                                     <?php endif; ?>

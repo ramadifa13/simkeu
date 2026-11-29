@@ -7,12 +7,14 @@ if(!function_exists('isAdmin')){function isAdmin(){return ($_SESSION['role']??''
 $db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 $admin=(int)$db->query("SELECT id FROM users WHERE role='admin' LIMIT 1")->fetchColumn();
 $p=$db->query("SELECT p.id,p.tenor,p.frekuensi,p.sisa_pokok,p.jumlah_pinjaman,p.kelompok_angsuran_id
-    FROM pinjaman p WHERE p.status IN ('aktif','macet') AND p.sisa_pokok>0
+    FROM pinjaman p WHERE p.status IN ('aktif','macet') AND p.sisa_pokok>0 AND p.reschedule_parent_id IS NULL
+      AND EXISTS(SELECT 1 FROM angsuran a WHERE a.pinjaman_id=p.id AND a.status<>'lunas' AND a.jumlah_terbayar<a.jumlah_angsuran)
       AND NOT EXISTS(SELECT 1 FROM pembayaran_angsuran b WHERE b.pinjaman_id=p.id AND b.status='menunggu')
       AND NOT EXISTS(SELECT 1 FROM pinjaman c WHERE c.reschedule_parent_id=p.id) LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 if(!$admin||!$p)throw new RuntimeException('Fixture Admin dan pinjaman aktif wajib tersedia.');
 $_SESSION=['user_id'=>$admin,'role'=>'admin'];$db->beginTransaction();
 try{
+    $db->prepare("UPDATE angsuran SET tanggal_jatuh_tempo=DATE_ADD(CURDATE(),INTERVAL 7 DAY) WHERE pinjaman_id=? AND status<>'lunas'")->execute([(int)$p['id']]);
     $kode='R'.strtoupper(bin2hex(random_bytes(4)));
     $db->prepare("INSERT INTO kelompok_angsuran(kode,nama,status,dibuat_oleh) VALUES(?,?,'aktif',?)")->execute([$kode,'Tes '.$kode,$admin]);
     $kelompokId=(int)$db->lastInsertId();

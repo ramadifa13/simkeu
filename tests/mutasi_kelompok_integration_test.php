@@ -4,6 +4,7 @@ if(!$dbName||stripos($dbName,'test')===false){fwrite(STDERR,"Gunakan DB_NAME dat
 require __DIR__.'/../config/config.php';
 require __DIR__.'/../config/functions.php';
 if(!function_exists('isAdmin')){function isAdmin(){return ($_SESSION['role']??'')==='admin';}}
+if(!function_exists('isTeller')){function isTeller(){return ($_SESSION['role']??'')==='teller';}}
 $db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 $admin=(int)$db->query("SELECT id FROM users WHERE role='admin' LIMIT 1")->fetchColumn();
 $p=$db->query("SELECT p.id,p.anggota_id,a.user_id FROM pinjaman p JOIN anggota a ON a.id=p.anggota_id
@@ -17,7 +18,11 @@ try{
     $kode='T'.strtoupper(bin2hex(random_bytes(4)));
     $db->prepare("INSERT INTO kelompok_angsuran(kode,nama,status,dibuat_oleh) VALUES(?,?,'aktif',?)")->execute([$kode,'Tes '.$kode,$admin]);
     $kelompokId=(int)$db->lastInsertId();
-    $id=ajukanMutasiKelompokAngsuran($db,(int)$p['anggota_id'],(int)$p['id'],$kelompokId,(int)$p['user_id'],'Uji perpindahan kelompok');
+    $teller=(int)$db->query("SELECT id FROM users WHERE role='teller' LIMIT 1")->fetchColumn();
+    if(!$teller)throw new RuntimeException('Fixture Teller wajib tersedia.');
+    $_SESSION=['user_id'=>$teller,'role'=>'teller'];
+    $id=ajukanMutasiKelompokOlehTeller($db,(int)$p['anggota_id'],(int)$p['id'],$kelompokId,$teller,'Uji perpindahan kelompok');
+    $_SESSION=['user_id'=>$admin,'role'=>'admin'];
     $tanggal=putuskanMutasiHariAngsuran($db,$id,$admin,true,'Disetujui dalam pengujian');
     $q=$db->prepare('SELECT kelompok_angsuran_id FROM pinjaman WHERE id=?');$q->execute([(int)$p['id']]);
     if((int)$q->fetchColumn()!==$kelompokId)throw new RuntimeException('Kelompok pinjaman tidak diperbarui.');

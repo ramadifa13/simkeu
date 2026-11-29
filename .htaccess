@@ -1,0 +1,4 @@
+Options -Indexes
+<FilesMatch "^(\.env.*|.*\.(sql|xlsx|log))$">
+    Require all denied
+</FilesMatch>

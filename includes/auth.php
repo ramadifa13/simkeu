@@ -181,8 +181,12 @@ if (PHP_SAPI !== 'cli') {
             catch(Exception $e) {
                 $_SESSION['error'] = 'Formulir kedaluwarsa atau tidak valid. Muat ulang halaman sebelum mencoba kembali.';
                 $back = $_SERVER['HTTP_REFERER'] ?? '';
-                if ($back !== '' && stripos($back, ($_SERVER['HTTP_HOST'] ?? '')) !== false) {
-                    header('Location: ' . $back);
+                $backHost = parse_url($back, PHP_URL_HOST);
+                $requestHost = parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST);
+                if ($backHost && $requestHost && strcasecmp($backHost, $requestHost) === 0) {
+                    $backPath = parse_url($back, PHP_URL_PATH) ?: '/';
+                    $backQuery = parse_url($back, PHP_URL_QUERY);
+                    header('Location: /' . ltrim($backPath, '/') . ($backQuery !== null ? '?' . $backQuery : ''));
                     exit;
                 }
                 http_response_code(403);

@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 /**
  * Aturan pembaruan pinjaman, aging/KOL, kalender libur, dan alokasi pembayaran.
@@ -64,7 +64,7 @@ function ajukanMutasiHariAngsuran(PDO $db,int $anggotaId,int $pinjamanId,int $ha
     if($hariBaru<1||$hariBaru>7)throw new InvalidArgumentException('Pilih hari Senin sampai Minggu.');
     $alasan=trim($alasan);if(mb_strlen($alasan)<5||mb_strlen($alasan)>2000)throw new InvalidArgumentException('Alasan wajib diisi (5–2.000 karakter).');
     if(!$db->inTransaction())throw new LogicException('Permohonan harus disimpan dalam transaksi.');
-    $q=$db->prepare("SELECT p.id,pp.hari_angsuran FROM pinjaman p JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id WHERE p.id=? AND p.anggota_id=? AND p.status IN ('aktif','macet') FOR UPDATE");$q->execute([$pinjamanId,$anggotaId]);$p=$q->fetch(PDO::FETCH_ASSOC);
+    $q=$db->prepare("SELECT p.id,p.kelompok_angsuran_id,pp.hari_angsuran FROM pinjaman p JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id WHERE p.id=? AND p.anggota_id=? AND p.status IN ('aktif','macet') FOR UPDATE");$q->execute([$pinjamanId,$anggotaId]);$p=$q->fetch(PDO::FETCH_ASSOC);
     if(!$p)throw new RuntimeException('Pinjaman aktif milik anggota tidak ditemukan.');
     $due=$db->prepare("SELECT COUNT(*) FROM angsuran WHERE pinjaman_id=? AND tanggal_jatuh_tempo<=CURDATE() AND status<>'lunas' AND jumlah_terbayar<jumlah_angsuran-0.005");$due->execute([$pinjamanId]);
     if((int)$due->fetchColumn()>0)throw new RuntimeException('Lunasi seluruh angsuran yang sudah jatuh tempo sebelum mengajukan pindah hari.');
@@ -76,9 +76,10 @@ function ajukanMutasiHariAngsuran(PDO $db,int $anggotaId,int $pinjamanId,int $ha
 
 function ajukanMutasiKelompokAngsuran(PDO $db,int $anggotaId,int $pinjamanId,int $kelompokBaruId,int $userId,string $alasan):int
 {
+    if(!function_exists('isAnggota')||!isAnggota())throw new RuntimeException('Endpoint permohonan anggota dinonaktifkan; permohonan pindah kelompok diajukan melalui Teller.');
     $alasan=trim($alasan);if(mb_strlen($alasan)<5||mb_strlen($alasan)>2000)throw new InvalidArgumentException('Alasan wajib diisi (5–2.000 karakter).');
     if(!$db->inTransaction())throw new LogicException('Permohonan harus disimpan dalam transaksi.');
-    $q=$db->prepare("SELECT id,kelompok_angsuran_id FROM pinjaman WHERE id=? AND anggota_id=? AND status IN ('aktif','macet') FOR UPDATE");$q->execute([$pinjamanId,$anggotaId]);$p=$q->fetch(PDO::FETCH_ASSOC);
+    $q=$db->prepare("SELECT p.id,p.kelompok_angsuran_id,pp.hari_angsuran FROM pinjaman p JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id WHERE p.id=? AND p.anggota_id=? AND p.status IN ('aktif','macet') FOR UPDATE");$q->execute([$pinjamanId,$anggotaId]);$p=$q->fetch(PDO::FETCH_ASSOC);
     if(!$p)throw new RuntimeException('Pinjaman aktif milik anggota tidak ditemukan.');
     $due=$db->prepare("SELECT COUNT(*) FROM angsuran WHERE pinjaman_id=? AND tanggal_jatuh_tempo<=CURDATE() AND status<>'lunas' AND jumlah_terbayar<jumlah_angsuran-0.005");$due->execute([$pinjamanId]);
     if((int)$due->fetchColumn()>0)throw new RuntimeException('Lunasi seluruh angsuran yang sudah jatuh tempo sebelum mengajukan pindah kelompok.');
@@ -131,6 +132,23 @@ function putuskanMutasiHariAngsuran(PDO $db,int $permohonanId,int $adminId,bool 
     $db->prepare('UPDATE pengajuan_mutasi_angsuran SET status=?,diputuskan_oleh=?,catatan_admin=?,tanggal_efektif=?,diputuskan_pada=NOW() WHERE id=? AND status=\'menunggu\'')->execute([$status,$adminId,$catatan?:null,$tanggalEfektif,$permohonanId]);
     layananAudit($db,(int)$m['pinjaman_id'],'mutasi_hari_'.$status,'Hari '.$m['hari_lama'].' ke '.$m['hari_baru'].($tanggalEfektif?' efektif '.$tanggalEfektif:'').($catatan?' · '.$catatan:''));
     return $tanggalEfektif;
+}
+
+function ajukanMutasiKelompokOlehTeller(PDO $db,int $anggotaId,int $pinjamanId,int $kelompokBaruId,int $userId,string $alasan):int
+{
+    if(!function_exists('isTeller')||!isTeller())throw new RuntimeException('Permohonan pindah kelompok hanya dapat diajukan oleh Teller.');
+    $alasan=trim($alasan);if(mb_strlen($alasan)<5||mb_strlen($alasan)>2000)throw new InvalidArgumentException('Alasan wajib diisi (5–2.000 karakter).');
+    if(!$db->inTransaction())throw new LogicException('Permohonan harus disimpan dalam transaksi.');
+    $q=$db->prepare("SELECT p.id,p.kelompok_angsuran_id FROM pinjaman p WHERE p.id=? AND p.anggota_id=? AND p.status IN ('aktif','macet') FOR UPDATE");$q->execute([$pinjamanId,$anggotaId]);$p=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$p)throw new RuntimeException('Pinjaman aktif milik anggota tidak ditemukan.');
+    $due=$db->prepare("SELECT COUNT(*) FROM angsuran WHERE pinjaman_id=? AND tanggal_jatuh_tempo<=CURDATE() AND status<>'lunas' AND jumlah_terbayar<jumlah_angsuran-0.005");$due->execute([$pinjamanId]);
+    if((int)$due->fetchColumn()>0)throw new RuntimeException('Lunasi seluruh angsuran yang sudah jatuh tempo sebelum mengajukan pindah kelompok.');
+    $group=$db->prepare("SELECT id FROM kelompok_angsuran WHERE id=? AND status='aktif'");$group->execute([$kelompokBaruId]);if(!$group->fetchColumn())throw new RuntimeException('Kelompok tujuan tidak aktif atau tidak ditemukan.');
+    if((int)($p['kelompok_angsuran_id']??0)===$kelompokBaruId)throw new RuntimeException('Pinjaman ini sudah berada di kelompok tersebut.');
+    $pending=$db->prepare("SELECT COUNT(*) FROM pengajuan_mutasi_angsuran WHERE pinjaman_id=? AND status='menunggu'");$pending->execute([$pinjamanId]);if((int)$pending->fetchColumn())throw new RuntimeException('Sudah ada permohonan mutasi yang menunggu keputusan.');
+    $db->prepare("INSERT INTO pengajuan_mutasi_angsuran(anggota_id,pinjaman_id,jenis,kelompok_lama_id,kelompok_baru_id,alasan,status,diajukan_oleh) VALUES(?,?,'kelompok',?,?,?,'menunggu',?)")
+        ->execute([$anggotaId,$pinjamanId,$p['kelompok_angsuran_id'],$kelompokBaruId,$alasan,$userId]);
+    return (int)$db->lastInsertId();
 }
 
 function perbaruiJadwalHariLibur(PDO $db, ?int $pinjamanId = null): int
@@ -226,7 +244,7 @@ function alokasiPembayaranFIFO(PDO $db, int $pinjamanId, float $jumlah): array
 {
     if ($jumlah <= 0) throw new InvalidArgumentException('Nominal pembayaran harus lebih dari nol.');
     $q = $db->prepare("SELECT a.id,a.angsuran_ke,a.jumlah_angsuran,a.pokok,a.bunga,a.jumlah_terbayar,a.tanggal_jatuh_tempo,a.status,
-        COALESCE((SELECT SUM(pa.pokok) FROM pembayaran_angsuran_alokasi pa WHERE pa.angsuran_id=a.id),0) AS pokok_teralokasi
+        COALESCE((SELECT SUM(pa.pokok) FROM pembayaran_angsuran_alokasi pa JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id WHERE pa.angsuran_id=a.id AND b.status='diterima'),0) AS pokok_teralokasi
         FROM angsuran a WHERE a.pinjaman_id=? AND a.status<>'lunas'
         ORDER BY a.tanggal_jatuh_tempo,a.angsuran_ke FOR UPDATE");
     $q->execute([$pinjamanId]);
@@ -306,6 +324,8 @@ function batalkanPembayaranFIFO(PDO $db,int $pembayaranId,int $adminId,string $a
     if(!function_exists('isAdmin')||!isAdmin())throw new RuntimeException('Hanya Admin yang dapat membatalkan pembayaran FIFO.');
     if(!$db->inTransaction())throw new LogicException('Pembatalan harus dicatat di dalam transaksi.');
     $alasan=trim($alasan);if(mb_strlen($alasan)<5)throw new InvalidArgumentException('Alasan minimal 5 karakter.');
+    $parent=$db->prepare('SELECT pinjaman_id FROM pembayaran_angsuran WHERE id=?');$parent->execute([$pembayaranId]);$parentId=(int)$parent->fetchColumn();
+    $lock=$db->prepare('SELECT id FROM pinjaman WHERE id=? FOR UPDATE');$lock->execute([$parentId]);
     $q=$db->prepare("SELECT * FROM pembayaran_angsuran WHERE id=? AND status='diterima' FOR UPDATE");$q->execute([$pembayaranId]);$b=$q->fetch(PDO::FETCH_ASSOC);
     if(!$b||empty($b['transaksi_id']))throw new RuntimeException('Pembayaran FIFO tidak ditemukan atau tidak dapat dibatalkan.');
     $t=$db->prepare('SELECT * FROM transaksi WHERE id=? FOR UPDATE');$t->execute([(int)$b['transaksi_id']]);$transaksi=$t->fetch(PDO::FETCH_ASSOC);
@@ -315,6 +335,7 @@ function batalkanPembayaranFIFO(PDO $db,int $pembayaranId,int $adminId,string $a
     if(!$alokasi)throw new RuntimeException('Rincian alokasi pembayaran tidak ditemukan.');
     $pokokPulih=0.0;$reverse=$db->prepare('UPDATE angsuran SET jumlah_terbayar=?,status=?,tanggal_bayar=? WHERE id=?');
     foreach($alokasi as $x){$paid=max(0,(float)$x['jumlah_terbayar']-(float)$x['jumlah']);$lunas=$paid>=(float)$x['jumlah_angsuran']-0.005;$status=$lunas?'lunas':($x['tanggal_jatuh_tempo']<date('Y-m-d')?'telat':'belum_bayar');$reverse->execute([$paid,$status,$lunas?date('Y-m-d'):null,$x['angsuran_id']]);$pokokPulih+=(float)$x['pokok'];}
+    $db->query('SELECT id FROM koperasi WHERE id=1 FOR UPDATE')->fetchColumn();
     $jumlah=(float)$transaksi['jumlah'];$catatan=' | DIBATALKAN: '.$alasan;
     $db->prepare("UPDATE transaksi SET jumlah=0,saldo_sesudah=saldo_sesudah-?,keterangan=CONCAT(keterangan,?) WHERE id=?")->execute([$jumlah,$catatan,$transaksi['id']]);
     $k=$db->prepare('SELECT * FROM kas WHERE transaksi_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');$k->execute([$transaksi['id']]);$kas=$k->fetch(PDO::FETCH_ASSOC);
@@ -339,7 +360,7 @@ function prosesReschedulingPinjaman(PDO $db,int $pinjamanId,int $adminId,string 
     $aging=hitungDPDPinjaman($db,$pinjamanId,$tanggalAksi);if(!in_array((int)$aging['kol'],[2,3,4],true))throw new RuntimeException('Rescheduling hanya tersedia untuk KOL 2 sampai KOL 4.');
     $pending=$db->prepare("SELECT COUNT(*) FROM pembayaran_angsuran WHERE pinjaman_id=? AND status='menunggu'");$pending->execute([$pinjamanId]);if((int)$pending->fetchColumn()>0)throw new RuntimeException('Selesaikan verifikasi setoran yang masih menunggu sebelum rescheduling.');
     $pokok=max(0.0,(float)$p['sisa_pokok']);if($pokok<=0.005)throw new RuntimeException('Sisa pokok tidak tersedia untuk rescheduling.');
-    $profitQ=$db->prepare("SELECT COALESCE(SUM(GREATEST(0,a.bunga-COALESCE(x.bunga_dibayar,0))),0) FROM angsuran a LEFT JOIN (SELECT angsuran_id,SUM(bunga) bunga_dibayar FROM pembayaran_angsuran_alokasi GROUP BY angsuran_id) x ON x.angsuran_id=a.id WHERE a.pinjaman_id=? AND a.status<>'lunas'");$profitQ->execute([$pinjamanId]);$keuntunganTersisa=(float)$profitQ->fetchColumn();
+    $profitQ=$db->prepare("SELECT COALESCE(SUM(GREATEST(0,a.bunga-COALESCE(x.bunga_dibayar,0))),0) FROM angsuran a LEFT JOIN (SELECT pa.angsuran_id,SUM(pa.bunga) bunga_dibayar FROM pembayaran_angsuran_alokasi pa JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id WHERE b.status='diterima' GROUP BY pa.angsuran_id) x ON x.angsuran_id=a.id WHERE a.pinjaman_id=? AND a.status<>'lunas'");$profitQ->execute([$pinjamanId]);$keuntunganTersisa=(float)$profitQ->fetchColumn();
     $rate=(float)$p['bunga'];$profitBaru=min(round($pokok*$rate/100,2),round($keuntunganTersisa,2));$tenorBaru=max(1,(int)$p['tenor']*2);$hitung=hitungPinjaman($pokok,$pokok>0?$profitBaru/$pokok*100:0,$tenorBaru,$p['frekuensi'],'flat');
     $jumlahCicilan=(int)$hitung['jumlah_cicilan'];$tglPertama=(new DateTimeImmutable($tanggalAksi))->modify('+7 days');$tanggalJatuhTempo=[];
     for($i=1;$i<=$jumlahCicilan;$i++){

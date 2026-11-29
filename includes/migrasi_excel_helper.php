@@ -19,9 +19,25 @@ if (!function_exists('migrasiKolomKeAngka')) {
         return $type === 's' ? ($shared[(int)$value] ?? '') : $value;
     }
     function migrasiBacaXlsx($path) {
-        if (!class_exists('ZipArchive')) throw new RuntimeException('Ekstensi ZIP PHP belum aktif.');
-        $zip = new ZipArchive();
-        if ($zip->open($path) !== true) throw new RuntimeException('File bukan XLSX yang valid.');
+        if (class_exists('ZipArchive')) {
+            $zip = new ZipArchive();
+            if ($zip->open($path) !== true) throw new RuntimeException('File bukan XLSX yang valid.');
+        } elseif (class_exists('PharData')) {
+            // Membaca arsip ZIP tanpa ekstraksi, termasuk pada Apache yang belum memuat ekstensi ZIP.
+            $zip = new class($path) {
+                private $archive;
+                public function __construct($path) {
+                    try {$this->archive = new PharData($path, 0, null, Phar::ZIP);}
+                    catch (Throwable $e) {throw new RuntimeException('File bukan XLSX yang valid.', 0, $e);}
+                }
+                public function getFromName($name) {
+                    return isset($this->archive[$name]) ? $this->archive[$name]->getContent() : false;
+                }
+                public function close() {$this->archive = null;}
+            };
+        } else {
+            throw new RuntimeException('Pembaca ZIP PHP belum tersedia.');
+        }
         $shared = [];
         if (($xml = $zip->getFromName('xl/sharedStrings.xml')) !== false) {
             $sx = simplexml_load_string($xml);

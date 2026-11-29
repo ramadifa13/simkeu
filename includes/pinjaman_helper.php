@@ -45,8 +45,8 @@ if (!function_exists('biayaMingguanGadai')) {
     function biayaMingguanGadai($pokok) {
         $pokok = (float) $pokok;
         if ($pokok < 1000000 || fmod($pokok, 1000000.0) != 0.0) return null;
-        // Pola tarif user: 1 jt=10 rb, 2 jt=15 rb, 3 jt=20 rb, dst. +5 rb/juta.
-        return 5000 + ((int) ($pokok / 1000000) * 5000);
+        // Tarif tambahan AGTJ mingguan: Rp10.000 per Rp1 juta.
+        return ((int) ($pokok / 1000000)) * 10000;
     }
 }
 
@@ -65,15 +65,40 @@ if (!function_exists('hitungPinjamanGadai')) {
         $jumlahMingguTenor = max(0, (int)$tenor_bulan) * 4;
         $tambahan_mingguan = $biaya_mingguan * $jumlahMingguTenor;
         $tambahan_tenor = (int)$tenor_bulan > 2 ? ((float)$pokok / 1000000) * 10000 * (int)$tenor_bulan : 0;
-        $tambahan = $tambahan_mingguan + $tambahan_tenor;
         $bunga_dasar_nominal = round((float) $pokok * (float) $bunga_dasar / 100);
-        $bunga_efektif = (($bunga_dasar_nominal + $tambahan) / (float) $pokok) * 100;
-        $hasil = hitungPinjaman($pokok, $bunga_efektif, $tenor_bulan, $frekuensi, 'flat');
+        $tambahan = $tambahan_mingguan + $tambahan_tenor;
+        $total_bunga = $bunga_dasar_nominal + $tambahan;
+        $n = max(1, hitungJumlahCicilan((int)$tenor_bulan, $frekuensi));
+        $hasil = [
+            'pokok' => (float)$pokok,
+            'bunga_persen' => ((float)$total_bunga / (float)$pokok) * 100,
+            'bunga_dasar_persen' => (float)$bunga_dasar,
+            'skema' => 'flat',
+            'frekuensi' => $frekuensi,
+            'tenor' => (int)$tenor_bulan,
+            'jumlah_cicilan' => $n,
+            'total_bunga' => (float)$total_bunga,
+            'total' => (float)$pokok + $total_bunga,
+            'angsuran' => 0.0,
+            'rincian' => [],
+        ];
+        $cicilan = round($hasil['total'] / $n);
+        $pokokCicilan = round((float)$pokok / $n);
+        $sumJumlah = 0.0; $sumPokok = 0.0;
+        for ($i=1; $i<=$n; $i++) {
+            $jumlah = $i<$n ? $cicilan : $hasil['total']-$sumJumlah;
+            $pokokI = $i<$n ? $pokokCicilan : (float)$pokok-$sumPokok;
+            $hasil['rincian'][] = ['ke'=>$i,'pokok'=>$pokokI,'bunga'=>$jumlah-$pokokI,'jumlah'=>$jumlah];
+            $sumJumlah += $jumlah; $sumPokok += $pokokI;
+        }
+        $hasil['angsuran'] = $hasil['rincian'][0]['jumlah'];
         $hasil['bunga_dasar_persen'] = (float) $bunga_dasar;
         $hasil['biaya_mingguan_gadai'] = $biaya_mingguan;
         $hasil['tambahan_gadai'] = $tambahan;
         $hasil['tambahan_tenor_gadai'] = $tambahan_tenor;
         $hasil['tambahan_mingguan_gadai'] = $tambahan_mingguan;
+        $hasil['biaya_tenor_gadai'] = $tambahan_tenor;
+        $hasil['total_bunga_dasar_gadai'] = $bunga_dasar_nominal;
         return $hasil;
     }
 }
@@ -241,6 +266,11 @@ if (!function_exists('getTarifJenisPinjaman')) {
 if (!function_exists('hitungDariPinjaman')) {
     /** Hitung ulang dari baris tabel pinjaman / pengajuan_pinjaman (membaca skema & frekuensi). */
     function hitungDariPinjaman($row) {
+        if (!empty($row['memerlukan_jaminan'])) {
+            $q = hitungPinjamanGadai($row['jumlah_pinjaman'], $row['bunga_dasar'] ?? $row['bunga'] ?? 15, $row['tenor'], $row['frekuensi'] ?? 'bulanan');
+            if (($row['skema_bunga'] ?? '') === 'tahunan') return hitungPinjaman($row['jumlah_pinjaman'],$row['bunga'],$row['tenor'],$row['frekuensi']??'bulanan','tahunan');
+            return $q;
+        }
         return hitungPinjaman(
             $row['jumlah_pinjaman'],
             $row['bunga'],

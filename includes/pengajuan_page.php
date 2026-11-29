@@ -176,14 +176,13 @@ if ($_POST && isset($_POST['ajukan_pinjaman'])) {
             $bunga = 45;
         }
 
-        // Untuk gadai, tarif tenor adalah bunga dasar (umumnya 15%). Tambahan
-        // Rp10/15/20 ribu per minggu dimasukkan ke bunga efektif yang disimpan.
+        // Untuk gadai, bunga dasar 15% dan tambahan AGTJ ditampilkan sebagai komponen biaya terpisah.
         if (!empty($jenis_info['memerlukan_jaminan'])) {
             if ($tenor < 1 || $tenor > 6) {
                 throw new Exception("Tenor pinjaman gadai harus antara 1 sampai 6 bulan");
             }
             $hitung_gadai = hitungPinjamanGadai($jumlah_pinjaman, $bunga, $tenor, $frekuensi);
-            $bunga = $hitung_gadai['bunga_persen'];
+            $bunga = $hitung_gadai['bunga_dasar_persen'];
         }
 
         $jaminan = null;
@@ -796,6 +795,7 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
                                                 <div class="ui-pj-calc-card">
                                                     <span class="ui-pj-calc-label">Bunga (flat)</span>
                                                     <div class="ui-pj-calc-value" id="displayBunga">0%</div>
+                                                    <div class="ui-pj-calc-note" id="displayBiayaAgtj" hidden></div>
                                                 </div>
                                                 <div class="ui-pj-calc-card">
                                                     <span class="ui-pj-calc-label">Total kembali</span>
@@ -1228,8 +1228,16 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
                 }
                 const akhir = h.rincian[h.rincian.length - 1].jumlah;
                 document.getElementById('displayBunga').textContent = gadai
-                    ? tarif[tenor] + '% + Rp ' + h.biayaMingguanGadai.toLocaleString('id-ID') + '/minggu' + (h.tambahanTenorGadai > 0 ? ' + biaya tenor Rp ' + h.tambahanTenorGadai.toLocaleString('id-ID') : '')
+                    ? tarif[tenor] + '% bunga dasar · total bunga ' + formatRp(h.totalBunga)
                     : (frekuensi === 'dua_mingguan' ? '45%' : tarif[tenor] + '%');
+                const biayaAgtj = document.getElementById('displayBiayaAgtj');
+                if (biayaAgtj) {
+                    biayaAgtj.hidden = !gadai;
+                    biayaAgtj.textContent = gadai
+                        ? 'Biaya tambahan AGTJ: Rp ' + h.tambahanMingguanGadai.toLocaleString('id-ID') + ' total (Rp ' + h.biayaMingguanGadai.toLocaleString('id-ID') + ' per minggu)'
+                            + (h.biayaTenorGadai > 0 ? ' + biaya tenor Rp ' + h.biayaTenorGadai.toLocaleString('id-ID') : '')
+                        : '';
+                }
                 document.getElementById('displayTotal').textContent = formatRp(h.total);
                 document.getElementById('labelAngsuran').textContent = 'Angsuran/' + labelPeriode(frekuensi);
                 document.getElementById('displayAngsuran').textContent = formatRp(h.angsuran);

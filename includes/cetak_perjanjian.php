@@ -29,9 +29,16 @@ if ($kodeCek !== '' && strcasecmp($kodeCek, (string)$pinjamanLive['kode_pinjaman
 $stmt = $db->prepare('SELECT pr.* FROM perjanjian_pinjaman pr WHERE pr.pinjaman_id = ?');
 $stmt->execute([$pinjamanId]);
 $surat = $stmt->fetch(PDO::FETCH_ASSOC);
+$tanpaArsip = !$surat;
 if (!$surat) {
-    http_response_code(404);
-    die('Surat perjanjian belum tersedia untuk pinjaman ' . htmlspecialchars((string)$pinjamanLive['kode_pinjaman']) . '.');
+    require_once __DIR__ . '/perjanjian_helper.php';
+    $aturanFallback=pengaturanPerjanjian($db);
+    $jaminanQ=$db->prepare('SELECT * FROM jaminan_pinjaman WHERE pengajuan_id=? LIMIT 1');
+    $jaminanQ->execute([$pinjamanLive['pengajuan_id']]);$jaminanFallback=$jaminanQ->fetch(PDO::FETCH_ASSOC) ?: [];
+    $surat=['id'=>0,'nomor_perjanjian'=>nomorPerjanjian($pinjamanLive),'versi'=>'lengkap',
+        'snapshot_json'=>json_encode(['isi_perjanjian'=>$aturanFallback['isi_lengkap'] ?: templatePerjanjianDefault('lengkap'),
+            'jaminan'=>['ada'=>(bool)$pinjamanLive['memerlukan_jaminan'],'jenis'=>$jaminanFallback['jenis_barang']??'-',
+                'detail'=>trim(($jaminanFallback['identitas_barang']??'')."\n".($jaminanFallback['deskripsi_barang']??''))]])];
 }
 $data = json_decode($surat['snapshot_json'], true);
 if (!is_array($data)) die('Arsip perjanjian tidak valid.');
@@ -130,13 +137,13 @@ $namaPengurus = $pp['nama'];
 
 // TTD pengurus: utamakan TTD di pengaturan/profil surat; fallback arsip.
 $ttdAdminLive = trim((string)($aturanSurat['ttd_admin'] ?? ''));
-if ($ttdAdminLive !== '') {
+if (!$tanpaArsip && $ttdAdminLive !== '') {
     $surat['ttd_admin'] = $ttdAdminLive;
 }
 
-// Lebar label tetap (mm) agar titik dua sejajar antar blok pihak/rincian.
-$labelW = 48;
-$nilaiW = 126;
+// TCPDF HTML memakai ukuran relatif, bukan milimeter pada atribut width.
+$labelW = '28%';
+$nilaiW = '72%';
 $barisPdf = function ($label, $nilai) use ($e, $labelW, $nilaiW) {
     return '<tr><td width="' . $labelW . '">' . $e($label) . '</td><td width="' . $nilaiW . '">: ' . $nilai . '</td></tr>';
 };
@@ -156,7 +163,7 @@ $html = '<div style="text-align:center"><b style="font-size:15px">SURAT PERJANJI
     . '<br><small>No. ' . $e($surat['nomor_perjanjian']) . ' · Versi ' . ucfirst($e($surat['versi'])) . '</small></div><hr>';
 
 $html .= '<h4>PIHAK PERTAMA — PEMBERI PINJAMAN</h4>'
-    . '<table cellpadding="2" width="174">'
+    . '<table cellpadding="2" width="100%">'
     . $barisPdf('Nama', $e($pp['nama']))
     . $barisPdf('NIK', $e($pp['nik'] ?? ''))
     . $barisPdf('Alamat', $e($pp['alamat'] ?? ''))
@@ -165,7 +172,7 @@ $html .= '<h4>PIHAK PERTAMA — PEMBERI PINJAMAN</h4>'
 
 $lahir = trim(($a['tempat_lahir'] ?? '') . (!empty($a['tanggal_lahir']) ? ', ' . date('d/m/Y', strtotime($a['tanggal_lahir'])) : ''));
 $html .= '<h4>PIHAK KEDUA — PENERIMA PINJAMAN</h4>'
-    . '<table cellpadding="2" width="174">'
+    . '<table cellpadding="2" width="100%">'
     . $barisPdf('Nama', '<b>' . $e($a['nama']) . '</b>')
     . $barisPdf('Kode', $e($a['kode']))
     . $barisPdf('NIK', $e($a['nik']))
@@ -175,7 +182,7 @@ $html .= '<h4>PIHAK KEDUA — PENERIMA PINJAMAN</h4>'
     . '</table>';
 
 $html .= '<h4>RINCIAN PINJAMAN</h4>'
-    . '<table cellpadding="2" width="174">'
+    . '<table cellpadding="2" width="100%">'
     . $barisPdf('Jenis Pinjaman', $e($p['jenis']))
     . $barisPdf('Nilai Pinjaman', '<b>' . $rp($p['jumlah']) . '</b>')
     . $barisPdf('Tujuan Pinjaman', $e($p['tujuan'] ?? '-'))
@@ -269,7 +276,7 @@ $pdf->SetFont('dejavusans', '', 7);
 $pdf->MultiCell(
     0,
     4,
-    'Arsip ditandatangani: ' . date('d/m/Y H:i', strtotime($surat['ditandatangani_at'])) . ' WIB | SHA-256: ' . $surat['hash_dokumen'],
+    $tanpaArsip ? 'Salinan berdasarkan data pinjaman. Arsip tanda tangan belum tersedia.' : 'Arsip ditandatangani: ' . date('d/m/Y H:i', strtotime($surat['ditandatangani_at'])) . ' WIB | SHA-256: ' . $surat['hash_dokumen'],
     0,
     'L'
 );

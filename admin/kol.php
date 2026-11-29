@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__.'/../includes/auth.php';if(!isAdmin()){http_response_code(403);exit('Khusus Admin.');}
+require_once __DIR__.'/../includes/auth.php';if(!isAdmin()&&!isTeller()){http_response_code(403);exit('Khusus Admin/Teller.');}
 require_once __DIR__.'/../includes/pembaruan_helper.php';
 $pins=$db->query("SELECT p.id,p.anggota_id,p.kode_pinjaman,p.sisa_pokok,p.status,p.tanggal_pencairan,k.nama kelompok_nama,a.nama_lengkap,a.kode_anggota FROM pinjaman p JOIN anggota a ON a.id=p.anggota_id LEFT JOIN kelompok_angsuran k ON k.id=p.kelompok_angsuran_id WHERE p.status IN ('aktif','macet') ORDER BY p.id DESC")->fetchAll(PDO::FETCH_ASSOC);
 $rows=[];$anggotaAktif=[];$sum=[1=>0.0,2=>0.0,3=>0.0,4=>0.0,5=>0.0];$counts=[1=>0,2=>0,3=>0,4=>0,5=>0];
