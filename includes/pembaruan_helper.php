@@ -61,11 +61,13 @@ function simpanKalenderLibur(PDO $db, string $tanggal, string $nama, string $sum
 
 function ajukanMutasiHariAngsuran(PDO $db,int $anggotaId,int $pinjamanId,int $hariBaru,int $userId,string $alasan):int
 {
+    if(!function_exists('isTeller')||!isTeller())throw new RuntimeException('Permohonan pindah hari angsuran hanya dapat diajukan oleh Teller.');
     if($hariBaru<1||$hariBaru>7)throw new InvalidArgumentException('Pilih hari Senin sampai Minggu.');
     $alasan=trim($alasan);if(mb_strlen($alasan)<5||mb_strlen($alasan)>2000)throw new InvalidArgumentException('Alasan wajib diisi (5–2.000 karakter).');
     if(!$db->inTransaction())throw new LogicException('Permohonan harus disimpan dalam transaksi.');
-    $q=$db->prepare("SELECT p.id,p.kelompok_angsuran_id,pp.hari_angsuran FROM pinjaman p JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id WHERE p.id=? AND p.anggota_id=? AND p.status IN ('aktif','macet') FOR UPDATE");$q->execute([$pinjamanId,$anggotaId]);$p=$q->fetch(PDO::FETCH_ASSOC);
+    $q=$db->prepare("SELECT p.id,p.kelompok_angsuran_id,pp.hari_angsuran,p.frekuensi FROM pinjaman p JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id WHERE p.id=? AND p.anggota_id=? AND p.status IN ('aktif','macet') FOR UPDATE");$q->execute([$pinjamanId,$anggotaId]);$p=$q->fetch(PDO::FETCH_ASSOC);
     if(!$p)throw new RuntimeException('Pinjaman aktif milik anggota tidak ditemukan.');
+    if(!in_array((string)$p['frekuensi'],['bulanan','mingguan','dua_mingguan'],true))throw new RuntimeException('Frekuensi angsuran tidak valid untuk mutasi hari.');
     $due=$db->prepare("SELECT COUNT(*) FROM angsuran WHERE pinjaman_id=? AND tanggal_jatuh_tempo<=CURDATE() AND status<>'lunas' AND jumlah_terbayar<jumlah_angsuran-0.005");$due->execute([$pinjamanId]);
     if((int)$due->fetchColumn()>0)throw new RuntimeException('Lunasi seluruh angsuran yang sudah jatuh tempo sebelum mengajukan pindah hari.');
     $pending=$db->prepare("SELECT COUNT(*) FROM pengajuan_mutasi_angsuran WHERE pinjaman_id=? AND status='menunggu'");$pending->execute([$pinjamanId]);if((int)$pending->fetchColumn())throw new RuntimeException('Sudah ada permohonan pindah hari yang menunggu keputusan.');
@@ -356,7 +358,7 @@ function prosesReschedulingPinjaman(PDO $db,int $pinjamanId,int $adminId,string 
     $tanggalAksi=$tanggalAksi?:date('Y-m-d');
     $q=$db->prepare('SELECT p.*,pp.hari_angsuran,pp.kategori_shu,pp.ketua_kelompok_id,pp.kelompok_angsuran_id AS kelompok_pengajuan_id FROM pinjaman p JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id WHERE p.id=? FOR UPDATE');$q->execute([$pinjamanId]);$p=$q->fetch(PDO::FETCH_ASSOC);
     if(!$p||!in_array($p['status'],['aktif','macet'],true))throw new RuntimeException('Pinjaman aktif tidak ditemukan.');
-    $child=$db->prepare('SELECT id FROM pinjaman WHERE reschedule_parent_id=? LIMIT 1 FOR UPDATE');$child->execute([$pinjamanId]);if($child->fetchColumn())throw new RuntimeException('Pinjaman ini sudah pernah di-reschedule.');
+    $child=$db->prepare('SELECT id FROM pinjaman WHERE reschedule_parent_id=? LIMIT 1 FOR UPDATE');$child->execute([$pinjamanId]);if($child->fetchColumn()||!empty($p['is_rescheduling'])||$p['status']==='reschedule')throw new RuntimeException('Pinjaman ini sudah pernah di-reschedule dan tidak dapat diproses ulang.');
     $aging=hitungDPDPinjaman($db,$pinjamanId,$tanggalAksi);if(!in_array((int)$aging['kol'],[2,3,4],true))throw new RuntimeException('Rescheduling hanya tersedia untuk KOL 2 sampai KOL 4.');
     $pending=$db->prepare("SELECT COUNT(*) FROM pembayaran_angsuran WHERE pinjaman_id=? AND status='menunggu'");$pending->execute([$pinjamanId]);if((int)$pending->fetchColumn()>0)throw new RuntimeException('Selesaikan verifikasi setoran yang masih menunggu sebelum rescheduling.');
     $pokok=max(0.0,(float)$p['sisa_pokok']);if($pokok<=0.005)throw new RuntimeException('Sisa pokok tidak tersedia untuk rescheduling.');

@@ -938,6 +938,8 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
             bungaFlatTampil = !bungaFlatTampil;
             const bunga = document.getElementById('displayBunga');
             bunga.textContent = bungaFlatTampil ? bunga.dataset.visibleValue : '••••';
+            const biayaKartu = document.getElementById('cardBiayaAgtj');
+            if (biayaKartu && biayaKartu.dataset.isGadai === '1') biayaKartu.hidden = !bungaFlatTampil;
             bungaToggle.innerHTML = bungaFlatTampil ? '<i class="ti ti-eye-off" aria-hidden="true"></i>' : '<i class="ti ti-eye" aria-hidden="true"></i>';
             bungaToggle.setAttribute('aria-pressed', bungaFlatTampil ? 'true' : 'false');
             bungaToggle.setAttribute('aria-label', bungaFlatTampil ? 'Sembunyikan bunga flat' : 'Tampilkan bunga flat');
@@ -1250,7 +1252,8 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
                 const biayaAgtj = document.getElementById('displayBiayaAgtj');
                 const cardBiayaAgtj = document.getElementById('cardBiayaAgtj');
                 if (biayaAgtj) {
-                    cardBiayaAgtj.hidden = !gadai;
+                    cardBiayaAgtj.dataset.isGadai = gadai ? '1' : '0';
+                    cardBiayaAgtj.hidden = !gadai || !bungaFlatTampil;
                     biayaAgtj.textContent = gadai
                         ? 'Rp ' + h.tambahanMingguanGadai.toLocaleString('id-ID') + ' total · Rp ' + h.biayaMingguanGadai.toLocaleString('id-ID') + ' per minggu'
                             + (h.biayaTenorGadai > 0 ? ' · biaya tenor Rp ' + h.biayaTenorGadai.toLocaleString('id-ID') : '')

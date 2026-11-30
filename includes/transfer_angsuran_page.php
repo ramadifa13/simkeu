@@ -14,8 +14,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $q=$db->prepare("SELECT * FROM pembayaran_angsuran WHERE id=? AND metode='transfer' AND jenis='anggota' AND status='menunggu' FOR UPDATE");$q->execute([$id]);$b=$q->fetch(PDO::FETCH_ASSOC);
         if(!$b)throw new RuntimeException('Transfer tidak ditemukan atau sudah diproses.');
         if(isset($_POST['terima'])){
-            terapkanPembayaranAngsuran($db,(int)$b['pinjaman_id'],(float)$b['jumlah'],(int)$_SESSION['user_id'],'transfer','anggota',$id);
-            $_SESSION['success']='Transfer diverifikasi dan dialokasikan ke angsuran tertua.';
+            $hasilBayar=terapkanPembayaranAngsuran($db,(int)$b['pinjaman_id'],(float)$b['jumlah'],(int)$_SESSION['user_id'],'transfer','anggota',$id);
+            $_SESSION['success']='Transfer diverifikasi dan dialokasikan ke angsuran tertua. Kode kwitansi: '.$hasilBayar['pembayaran_id'].'. Sisa pinjaman sudah diperbarui.';
         }else{
             $catatan=trim((string)($_POST['catatan']??''));if(mb_strlen($catatan)>2000)throw new InvalidArgumentException('Catatan terlalu panjang.');
             $db->prepare("UPDATE pembayaran_angsuran SET status='ditolak',diverifikasi_oleh=?,diverifikasi_pada=NOW(),catatan=? WHERE id=?")->execute([(int)$_SESSION['user_id'],$catatan?:'Bukti/referensi tidak dapat diverifikasi.',$id]);

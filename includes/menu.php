@@ -147,7 +147,7 @@ function simkeu_menu_for_role(string $role): array
     return [
         ['title' => 'Dashboard', 'icon' => 'ti ti-dashboard', 'href' => 'dashboard.php', 'pages' => ['dashboard.php']],
         ['title' => 'Simpanan Saya', 'icon' => 'ti ti-pig-money', 'href' => 'simpanan.php', 'pages' => ['simpanan.php', 'riwayat_simpanan.php', 'cetak_buku.php']],
-        ['title' => 'Pinjaman Saya', 'icon' => 'ti ti-cash', 'href' => 'pinjaman.php', 'pages' => ['pinjaman.php', 'transfer_angsuran.php']],
+        ['title' => 'Pinjaman Saya', 'icon' => 'ti ti-cash', 'href' => 'pinjaman.php', 'pages' => ['pinjaman.php']],
         ['title' => 'Transfer Angsuran', 'icon' => 'ti ti-building-bank', 'href' => 'transfer_angsuran.php', 'pages' => ['transfer_angsuran.php']],
         ['title' => 'Waserda Saya', 'icon' => 'ti ti-building-store', 'href' => 'waserda.php', 'pages' => ['waserda.php']],
         ['title' => 'SHU Saya', 'icon' => 'ti ti-calculator', 'href' => 'shu_saya.php', 'pages' => ['shu_saya.php', 'kwitansi_shu.php']],

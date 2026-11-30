@@ -64,24 +64,25 @@ $all_transaksi = [];
 
 foreach ($tabungan as $t) {
     $tipe = ($t['jenis_transaksi'] == 'setoran') ? 'setoran' : 'penarikan';
+    $is_angsuran = strtoupper((string)($t['kode_jenis'] ?? '')) === 'ANG';
     $jenis_display = $t['jenis_tabungan'] ?? 'Tabungan';
     $tgl = date('Y-m-d', strtotime($t['tanggal_transaksi']));
     if ($tgl >= $start_date && $tgl <= $end_date) {
         $all_transaksi[] = [
             'tanggal' => $t['tanggal_transaksi'],
-            'sumber' => 'TABUNGAN',
-            'sumber_label' => 'Tabungan',
+            'sumber' => $is_angsuran ? 'ANGSURAN' : 'TABUNGAN',
+            'sumber_label' => $is_angsuran ? 'Angsuran' : 'Tabungan',
             'sumber_detail' => $jenis_display,
             'kode_transaksi' => $t['kode_transaksi'],
             'anggota_id' => $t['anggota_id'],
             'kode_anggota' => $t['kode_anggota'] ?? '-',
             'nama_anggota' => $t['nama_lengkap'] ?? '-',
             'jenis_kode' => $t['kode_jenis'] ?? 'TAB',
-            'tipe' => $tipe,
-            'tipe_label' => strtoupper($tipe),
+            'tipe' => $is_angsuran ? 'angsuran' : $tipe,
+            'tipe_label' => $is_angsuran ? 'ANGSURAN' : strtoupper($tipe),
             'jenis' => ($tipe == 'setoran') ? 'masuk' : 'keluar',
             'jumlah' => $t['jumlah'],
-            'keterangan' => $jenis_display . ' - ' . ucfirst($tipe),
+            'keterangan' => $t['keterangan'] ?: ($jenis_display . ' - ' . ucfirst($tipe)),
             'petugas' => 'Administrator'
         ];
     }
@@ -180,15 +181,20 @@ foreach ($all_transaksi as $t) {
 $total_setoran = 0;
 $total_penarikan = 0;
 $total_pencairan = 0;
+$total_angsuran = 0;
 $total_waserda = 0;
 $total_kas_lain = 0;
 $jumlah_setoran = 0;
 $jumlah_penarikan = 0;
 $jumlah_pencairan = 0;
+$jumlah_angsuran = 0;
 $jumlah_waserda = 0;
 
 foreach ($all_transaksi as $t) {
-    if ($t['sumber'] == 'TABUNGAN') {
+    if ($t['sumber'] == 'ANGSURAN') {
+        $total_angsuran += (float)$t['jumlah'];
+        $jumlah_angsuran++;
+    } elseif ($t['sumber'] == 'TABUNGAN') {
         if ($t['tipe'] == 'setoran') {
             $total_setoran += $t['jumlah'];
             $jumlah_setoran++;
@@ -207,7 +213,7 @@ foreach ($all_transaksi as $t) {
     }
 }
 
-$total_pemasukan = $total_setoran + $total_waserda;
+$total_pemasukan = $total_setoran + $total_angsuran + $total_waserda;
 $total_pengeluaran = $total_penarikan + $total_pencairan;
 $selisih = $total_pemasukan - $total_pengeluaran;
 
@@ -221,6 +227,7 @@ $saldo_akhir = $saldo_data ? $saldo_data['saldo_sesudah'] : 0;
 $sumber_list = [
     '' => 'Semua sumber',
     'TABUNGAN' => 'Tabungan',
+    'ANGSURAN' => 'Angsuran',
     'PINJAMAN' => 'Pinjaman',
     'WASERDA' => 'Waserda',
     'KAS_LAIN' => 'Kas Lain'
@@ -229,6 +236,7 @@ $sumber_list = [
 $jenis_list = [
     '' => 'Semua jenis',
     'setoran' => 'Setoran tabungan',
+    'angsuran' => 'Pembayaran angsuran',
     'penarikan' => 'Penarikan tabungan',
     'pencairan' => 'Pencairan pinjaman',
     'waserda' => 'Waserda'
@@ -288,7 +296,7 @@ $page_title = 'Laporan Transaksi';
                 <div class="ui-ltrx-kpi">
                 <?php ui_stat_grid([
                     ['label' => 'Total transaksi', 'value' => count($all_transaksi), 'tone' => 'primary', 'icon' => 'ti ti-arrows-exchange', 'hint' => 'Periode filter'],
-                    ['label' => 'Pemasukan', 'value' => formatRupiah($total_pemasukan), 'tone' => 'success', 'icon' => 'ti ti-arrow-down-left', 'hint' => 'Setoran + waserda'],
+                    ['label' => 'Pemasukan', 'value' => formatRupiah($total_pemasukan), 'tone' => 'success', 'icon' => 'ti ti-arrow-down-left', 'hint' => 'Setoran + angsuran + waserda'],
                     ['label' => 'Pengeluaran', 'value' => formatRupiah($total_pengeluaran), 'tone' => 'danger', 'icon' => 'ti ti-arrow-up-right', 'hint' => 'Penarikan + pencairan'],
                     ['label' => 'Selisih', 'value' => formatRupiah($selisih), 'tone' => ($selisih >= 0 ? 'success' : 'danger'), 'icon' => 'ti ti-scale', 'hint' => 'Saldo kas ' . formatRupiah($saldo_akhir)],
                 ]); ?>
@@ -299,6 +307,11 @@ $page_title = 'Laporan Transaksi';
                         <span>Setoran</span>
                         <strong><?php echo formatRupiah($total_setoran); ?></strong>
                         <small><?php echo (int)$jumlah_setoran; ?>×</small>
+                    </div>
+                    <div class="ui-ltrx-break-card is-in">
+                        <span>Angsuran</span>
+                        <strong><?php echo formatRupiah($total_angsuran); ?></strong>
+                        <small><?php echo (int)$jumlah_angsuran; ?>×</small>
                     </div>
                     <div class="ui-ltrx-break-card is-out">
                         <span>Penarikan</span>
@@ -408,6 +421,8 @@ $page_title = 'Laporan Transaksi';
                                     $rowTone = '';
                                     if ($t['sumber'] === 'PINJAMAN') {
                                         $rowTone = 'is-cair';
+                    } elseif ($t['sumber'] === 'ANGSURAN') {
+                                        $rowTone = 'is-in';
                                     } elseif ($t['sumber'] === 'WASERDA') {
                                         $rowTone = 'is-waserda';
                                     } elseif ($t['sumber'] === 'TABUNGAN') {
@@ -416,6 +431,8 @@ $page_title = 'Laporan Transaksi';
                                     $tipeTone = 'is-setoran';
                                     if ($t['tipe'] === 'penarikan') {
                                         $tipeTone = 'is-penarikan';
+                                    } elseif ($t['tipe'] === 'angsuran') {
+                                        $tipeTone = 'is-setoran';
                                     } elseif ($t['tipe'] === 'waserda') {
                                         $tipeTone = 'is-waserda';
                                     } elseif ($t['tipe'] === 'pencairan') {
