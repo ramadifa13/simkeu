@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS layanan_audit (
  aksi VARCHAR(60) NOT NULL, detail TEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
  KEY idx_audit_pinjaman(pinjaman_id), KEY idx_audit_user(user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+ALTER TABLE koperasi ADD COLUMN IF NOT EXISTS qris_image VARCHAR(255) DEFAULT NULL;
 CREATE TABLE IF NOT EXISTS layanan_laporan_macet (
  id INT AUTO_INCREMENT PRIMARY KEY, pinjaman_id INT NOT NULL, user_id INT NOT NULL,
  hari_telat INT NOT NULL, sisa_hutang DECIMAL(15,2) NOT NULL, catatan TEXT NOT NULL,
@@ -537,6 +538,8 @@ CREATE TABLE IF NOT EXISTS pembayaran_angsuran (
   KEY idx_bayar_anggota_status (anggota_id,status,dibuat_pada), KEY idx_bayar_pinjaman (pinjaman_id), KEY idx_bayar_status (status,dibuat_pada)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+ALTER TABLE pembayaran_angsuran ADD COLUMN IF NOT EXISTS sisa_pokok_setelah DECIMAL(15,2) DEFAULT NULL;
+
 CREATE TABLE IF NOT EXISTS pembayaran_angsuran_alokasi (
   id BIGINT(20) NOT NULL AUTO_INCREMENT,
   pembayaran_id BIGINT(20) NOT NULL,
@@ -885,9 +888,33 @@ CREATE TABLE IF NOT EXISTS `closing_angsuran_bulanan` (
   `catatan` TEXT NULL, `total_pembayaran` DECIMAL(15,2) NOT NULL DEFAULT 0, `jumlah_pembayaran` INT NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`), UNIQUE KEY `uniq_closing_bulan` (`bulan`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+ALTER TABLE `closing_angsuran_bulanan`
+  ADD COLUMN IF NOT EXISTS `ttd_bendahara` MEDIUMTEXT NULL,
+  ADD COLUMN IF NOT EXISTS `ttd_pengurus` MEDIUMTEXT NULL;
 CREATE TABLE IF NOT EXISTS `closing_angsuran_detail` (
   `id` BIGINT NOT NULL AUTO_INCREMENT, `closing_id` INT NOT NULL, `angsuran_id` INT NOT NULL, `nominal` DECIMAL(15,2) NOT NULL, `tanggal_bayar` DATE NOT NULL,
   PRIMARY KEY (`id`), UNIQUE KEY `uniq_closing_angsuran` (`angsuran_id`), KEY `idx_closing_detail` (`closing_id`),
   CONSTRAINT `fk_closing_detail_header` FOREIGN KEY (`closing_id`) REFERENCES `closing_angsuran_bulanan` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_closing_detail_angsuran` FOREIGN KEY (`angsuran_id`) REFERENCES `angsuran` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Snapshot closing laporan keuangan bulanan sesuai template Closing bulanan.docx.
+CREATE TABLE IF NOT EXISTS `closing_laporan_keuangan` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `bulan` CHAR(7) NOT NULL,
+  `status` ENUM('draft','terkunci') NOT NULL DEFAULT 'draft',
+  `data_json` MEDIUMTEXT NOT NULL,
+  `total_aset` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_liabilitas_modal` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `selisih_balance` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `pendapatan_jasa` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_biaya` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `laba_bersih` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `disiapkan_oleh` INT NULL,
+  `dikunci_oleh` INT NULL,
+  `disimpan_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `dikunci_at` DATETIME NULL,
+  `ttd_bendahara` MEDIUMTEXT NULL,
+  `ttd_pengurus` MEDIUMTEXT NULL,
+  PRIMARY KEY (`id`), UNIQUE KEY `uniq_closing_laporan_bulan` (`bulan`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

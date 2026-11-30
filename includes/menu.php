@@ -107,14 +107,16 @@ function simkeu_menu_for_role(string $role): array
             ],
             [
                 'title' => 'Laporan', 'icon' => 'ti ti-chart-bar',
-                'pages' => ['laporan_simpanan.php', 'laporan_transaksi.php', 'laporan_kas.php', 'laporan_pinjaman.php', 'laporan_angsuran.php', 'laporan_lunas.php', 'laporan_denda.php', 'closing_angsuran.php', 'laporan_laba.php'],
+                'pages' => ['laporan_harian.php', 'laporan_simpanan.php', 'laporan_transaksi.php', 'laporan_kas.php', 'laporan_pinjaman.php', 'laporan_angsuran.php', 'laporan_lunas.php', 'laporan_denda.php', 'closing_angsuran.php', 'closing_keuangan.php', 'laporan_laba.php'],
                 'children' => [
+                    ['title' => 'Harian', 'icon' => 'ti ti-calendar-stats', 'href' => '../teller/laporan_harian.php', 'pages' => ['laporan_harian.php']],
                     ['title' => 'Simpanan', 'icon' => 'ti ti-pig-money', 'href' => 'laporan_simpanan.php', 'pages' => ['laporan_simpanan.php']],
                     ['title' => 'Pinjaman', 'icon' => 'ti ti-report-money', 'href' => 'laporan_pinjaman.php', 'pages' => ['laporan_pinjaman.php']],
                     ['title' => 'Angsuran', 'icon' => 'ti ti-calendar-due', 'href' => 'laporan_angsuran.php', 'pages' => ['laporan_angsuran.php']],
                     ['title' => 'Laporan Lunas', 'icon' => 'ti ti-circle-check', 'href' => 'laporan_lunas.php', 'pages' => ['laporan_lunas.php']],
                     ['title' => 'Laporan Denda', 'icon' => 'ti ti-receipt-2', 'href' => 'laporan_denda.php', 'pages' => ['laporan_denda.php']],
                     ['title' => 'Closing Angsuran', 'icon' => 'ti ti-calendar-off', 'href' => 'closing_angsuran.php', 'pages' => ['closing_angsuran.php']],
+                    ['title' => 'Closing Bulanan', 'icon' => 'ti ti-report-money', 'href' => 'closing_keuangan.php', 'pages' => ['closing_keuangan.php']],
                     ['title' => 'Transaksi', 'icon' => 'ti ti-transfer', 'href' => 'laporan_transaksi.php', 'pages' => ['laporan_transaksi.php']],
                     ['title' => 'Kas', 'icon' => 'ti ti-wallet', 'href' => 'laporan_kas.php', 'pages' => ['laporan_kas.php']],
                     ['title' => 'Laba & Kas Pinjaman', 'icon' => 'ti ti-chart-histogram', 'href' => 'laporan_laba.php', 'pages' => ['laporan_laba.php']],
@@ -148,7 +150,7 @@ function simkeu_menu_for_role(string $role): array
         ['title' => 'Dashboard', 'icon' => 'ti ti-dashboard', 'href' => 'dashboard.php', 'pages' => ['dashboard.php']],
         ['title' => 'Simpanan Saya', 'icon' => 'ti ti-pig-money', 'href' => 'simpanan.php', 'pages' => ['simpanan.php', 'riwayat_simpanan.php', 'cetak_buku.php']],
         ['title' => 'Pinjaman Saya', 'icon' => 'ti ti-cash', 'href' => 'pinjaman.php', 'pages' => ['pinjaman.php']],
-        ['title' => 'Transfer Angsuran', 'icon' => 'ti ti-building-bank', 'href' => 'transfer_angsuran.php', 'pages' => ['transfer_angsuran.php']],
+        ['title' => 'Riwayat Transfer', 'icon' => 'ti ti-building-bank', 'href' => 'transfer_angsuran.php', 'pages' => ['transfer_angsuran.php']],
         ['title' => 'Waserda Saya', 'icon' => 'ti ti-building-store', 'href' => 'waserda.php', 'pages' => ['waserda.php']],
         ['title' => 'SHU Saya', 'icon' => 'ti ti-calculator', 'href' => 'shu_saya.php', 'pages' => ['shu_saya.php', 'kwitansi_shu.php']],
         [

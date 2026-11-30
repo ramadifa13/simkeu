@@ -88,7 +88,8 @@ foreach ($pinjaman_list as $pinjaman_row) {
 }
 
 $query_angsuran = "SELECT a.*, p.kode_pinjaman, p.jumlah_pinjaman, jp.nama_jenis AS jenis_pinjaman,
-                          jp.memerlukan_jaminan
+                          jp.memerlukan_jaminan,
+                          (SELECT b.referensi FROM pembayaran_angsuran_alokasi pa JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id WHERE pa.angsuran_id=a.id AND b.status='diterima' AND b.metode='transfer' ORDER BY b.diverifikasi_pada DESC LIMIT 1) AS referensi_transfer
                    FROM angsuran a
                    JOIN pinjaman p ON a.pinjaman_id = p.id
                    JOIN jenis_pinjaman jp ON p.jenis_pinjaman_id = jp.id
@@ -196,7 +197,8 @@ $renderAngsuranTable = static function (array $rows, string $emptyMsg): void {
         echo '<td class="text-end text-danger">' . formatRupiah($a['denda']) . '</td>';
         echo '<td class="text-end fw-semibold">' . formatRupiah($a['jumlah_angsuran']) . '</td>';
         echo '<td>' . (!empty($a['tanggal_bayar']) ? htmlspecialchars(formatTanggalUi($a['tanggal_bayar'])) : '—') . '</td>';
-        echo '<td data-filter="' . htmlspecialchars((string) $a['status']) . '"><span class="badge bg-' . $kelas . '">' . htmlspecialchars(ucfirst(str_replace('_', ' ', (string) $a['status']))) . '</span></td>';
+        $statusLabel=ucfirst(str_replace('_',' ',(string)$a['status']));if(($a['status']??'')==='lunas'&&!empty($a['referensi_transfer'])){$kanal=trim(explode('|',(string)$a['referensi_transfer'],2)[0]);$statusLabel='Lunas via '.($kanal?:'Transfer');}
+        echo '<td data-filter="' . htmlspecialchars((string) $a['status']) . '"><span class="badge bg-' . $kelas . '">' . htmlspecialchars($statusLabel) . '</span></td>';
         echo '</tr>';
     }
     echo '</tbody></table></div>';

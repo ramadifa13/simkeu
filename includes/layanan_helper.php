@@ -214,6 +214,7 @@ function layananHitungNotifikasi($db, $role, $userId = 0) {
         'jatuh_tempo'=>0, 'terlambat'=>0, 'denda_tertunggak'=>0,
         'anggota_pengajuan'=>0, 'anggota_pencairan'=>0, 'anggota_batal_cair'=>0, 'anggota_jatuh_tempo'=>0,
         'anggota_terlambat'=>0, 'anggota_denda'=>0, 'anggota_jaminan'=>0,
+        'transfer_menunggu'=>0, 'mutasi_menunggu'=>0, 'mutasi_keputusan'=>0, 'transfer_status'=>0,
     ];
     if ($role === 'anggota') {
         $anggota=$db->prepare('SELECT id FROM anggota WHERE user_id=? LIMIT 1');
@@ -227,6 +228,7 @@ function layananHitungNotifikasi($db, $role, $userId = 0) {
             'anggota_terlambat'=>"SELECT COUNT(*) FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id WHERE p.anggota_id=? AND p.status='aktif' AND a.status<>'lunas' AND a.tanggal_jatuh_tempo<CURDATE()",
             'anggota_denda'=>"SELECT COUNT(*) FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id WHERE p.anggota_id=? AND a.status<>'lunas' AND a.denda>COALESCE((SELECT SUM(b.jumlah) FROM layanan_bayar_denda b WHERE b.angsuran_id=a.id),0)",
             'anggota_jaminan'=>"SELECT COUNT(*) FROM layanan_jaminan_kembali k JOIN pinjaman p ON p.id=k.pinjaman_id WHERE p.anggota_id=? AND k.status IN ('menunggu','pengecekan','disetujui','ditolak','diserahkan')",
+            'transfer_status'=>"SELECT COUNT(*) FROM pembayaran_angsuran WHERE anggota_id=? AND jenis='anggota' AND metode='transfer' AND status IN ('diterima','ditolak')",
         ];
         foreach($queries as $key=>$sql){$stmt=$db->prepare($sql);$stmt->execute([$anggotaId]);$hasil[$key]=(int)$stmt->fetchColumn();}
         $hasil['detail'] = [
@@ -234,6 +236,7 @@ function layananHitungNotifikasi($db, $role, $userId = 0) {
             'anggota_pencairan' => (int)$db->query("SELECT pp.id FROM pengajuan_pinjaman pp WHERE pp.anggota_id=".(int)$anggotaId." AND pp.status='disetujui' AND NOT EXISTS(SELECT 1 FROM pinjaman p WHERE p.pengajuan_id=pp.id) ORDER BY pp.id DESC LIMIT 1")->fetchColumn(),
             'anggota_batal_cair' => (int)$db->query("SELECT id FROM pengajuan_pinjaman WHERE anggota_id=".(int)$anggotaId." AND status='batal_cair' ORDER BY tanggal_persetujuan DESC, id DESC LIMIT 1")->fetchColumn(),
             'anggota_jaminan' => (int)$db->query("SELECT k.pinjaman_id FROM layanan_jaminan_kembali k JOIN pinjaman p ON p.id=k.pinjaman_id WHERE p.anggota_id=".(int)$anggotaId." AND k.status IN ('menunggu','pengecekan','disetujui','ditolak','diserahkan') ORDER BY COALESCE(k.diperiksa_at,k.diserahkan_at) DESC,k.id DESC LIMIT 1")->fetchColumn(),
+            'transfer_status' => (int)$db->query("SELECT id FROM pembayaran_angsuran WHERE anggota_id=".(int)$anggotaId." AND jenis='anggota' AND metode='transfer' AND status IN ('diterima','ditolak') ORDER BY diverifikasi_pada DESC,id DESC LIMIT 1")->fetchColumn(),
         ];
         $hasil['total']=array_sum(array_intersect_key($hasil,$queries));
         return $hasil;
@@ -261,12 +264,16 @@ function layananHitungNotifikasi($db, $role, $userId = 0) {
         }
         $hasil['pembayaran_denda']=(int)$db->query('SELECT COUNT(*) FROM layanan_bayar_denda WHERE approved_by IS NULL')->fetchColumn();
         $hasil['layanan']+=$hasil['pembayaran_denda'];
+        $hasil['transfer_menunggu']=(int)$db->query("SELECT COUNT(*) FROM pembayaran_angsuran WHERE jenis='anggota' AND metode='transfer' AND status='menunggu'")->fetchColumn();
+        $hasil['mutasi_menunggu']=(int)$db->query("SELECT COUNT(*) FROM pengajuan_mutasi_angsuran WHERE jenis='hari' AND status='menunggu'")->fetchColumn();
         // Persetujuan adalah tampilan dari pengajuan yang sama, jadi jangan dihitung dua kali.
-        $hasil['total']=$hasil['persetujuan']+$hasil['pembatalan']+$hasil['layanan'];
+        $hasil['total']=$hasil['persetujuan']+$hasil['pembatalan']+$hasil['layanan']+$hasil['transfer_menunggu']+$hasil['mutasi_menunggu'];
         $hasil['detail'] = [
             'persetujuan'=>(int)$db->query("SELECT id FROM pengajuan_pinjaman WHERE status='menunggu' ORDER BY id DESC LIMIT 1")->fetchColumn(),
             'pembatalan'=>(int)$db->query("SELECT x.pinjaman_id FROM pengajuan_pembatalan_angsuran pb JOIN angsuran x ON x.id=pb.angsuran_id WHERE pb.status='menunggu' ORDER BY pb.id DESC LIMIT 1")->fetchColumn(),
             'pembayaran_denda'=>(int)$db->query("SELECT pinjaman_id FROM layanan_bayar_denda WHERE approved_by IS NULL ORDER BY id DESC LIMIT 1")->fetchColumn(),
+            'transfer_menunggu'=>(int)$db->query("SELECT id FROM pembayaran_angsuran WHERE jenis='anggota' AND metode='transfer' AND status='menunggu' ORDER BY dibuat_pada LIMIT 1")->fetchColumn(),
+            'mutasi_menunggu'=>(int)$db->query("SELECT id FROM pengajuan_mutasi_angsuran WHERE jenis='hari' AND status='menunggu' ORDER BY diajukan_pada LIMIT 1")->fetchColumn(),
         ];
         foreach (['tunda_cair'=>'layanan_tunda_cair','hapus_denda'=>'layanan_pengajuan_hapus_denda','pelunasan_dini'=>'layanan_pelunasan','jaminan_kembali'=>'layanan_jaminan_kembali','prioritas'=>'layanan_prioritas','laporan_macet'=>'layanan_laporan_macet'] as $key=>$table) {
             $col = $key === 'tunda_cair' ? 'id' : 'pinjaman_id';
@@ -280,6 +287,8 @@ function layananHitungNotifikasi($db, $role, $userId = 0) {
         $hasil['pembatalan']=(int)($keputusan['disetujui']??0)+(int)($keputusan['ditolak']??0);
         $stmt=$db->prepare("SELECT COUNT(*) FROM layanan_pelunasan WHERE user_id=? AND status='disetujui'");$stmt->execute([(int)$userId]);$hasil['pelunasan_disetujui']=(int)$stmt->fetchColumn();
         $stmt=$db->prepare("SELECT COUNT(*) FROM layanan_jaminan_kembali WHERE user_id=? AND status='disetujui'");$stmt->execute([(int)$userId]);$hasil['jaminan_disetujui']=(int)$stmt->fetchColumn();
+        $hasil['transfer_menunggu']=(int)$db->query("SELECT COUNT(*) FROM pembayaran_angsuran WHERE jenis='anggota' AND metode='transfer' AND status='menunggu'")->fetchColumn();
+        $stmt=$db->prepare("SELECT COUNT(*) FROM pengajuan_mutasi_angsuran WHERE jenis='hari' AND diajukan_oleh=? AND status IN ('disetujui','ditolak')");$stmt->execute([(int)$userId]);$hasil['mutasi_keputusan']=(int)$stmt->fetchColumn();
         foreach (['menunggu','disetujui','ditolak','dicairkan','batal_cair'] as $statusPengajuan) {
             $stmt=$db->prepare('SELECT COUNT(*) FROM pengajuan_pinjaman WHERE user_id=? AND status=?');
             $stmt->execute([(int)$userId,$statusPengajuan]);
@@ -288,13 +297,15 @@ function layananHitungNotifikasi($db, $role, $userId = 0) {
         $stmtTcDitolak = $db->prepare("SELECT COUNT(*) FROM layanan_tunda_cair tc JOIN pengajuan_pinjaman pp ON pp.id=tc.pengajuan_id WHERE tc.user_id=? AND tc.status='ditolak' AND pp.status='disetujui' AND NOT EXISTS (SELECT 1 FROM pinjaman p WHERE p.pengajuan_id=pp.id)");
         $stmtTcDitolak->execute([(int)$userId]);
         $hasil['tc_ditolak']=(int)$stmtTcDitolak->fetchColumn();
-        $hasil['total']=$hasil['pencairan']+$hasil['pembatalan']+$hasil['pelunasan_disetujui']+$hasil['jaminan_disetujui']+$hasil['tc_ditolak']+$hasil['jatuh_tempo']+$hasil['terlambat']+$hasil['denda_tertunggak']+$hasil['pengajuan_menunggu']+$hasil['pengajuan_disetujui']+$hasil['pengajuan_ditolak']+$hasil['pengajuan_dicairkan']+$hasil['pengajuan_batal_cair'];
+        $hasil['total']=$hasil['pencairan']+$hasil['pembatalan']+$hasil['pelunasan_disetujui']+$hasil['jaminan_disetujui']+$hasil['tc_ditolak']+$hasil['jatuh_tempo']+$hasil['terlambat']+$hasil['denda_tertunggak']+$hasil['pengajuan_menunggu']+$hasil['pengajuan_disetujui']+$hasil['pengajuan_ditolak']+$hasil['pengajuan_dicairkan']+$hasil['pengajuan_batal_cair']+$hasil['transfer_menunggu']+$hasil['mutasi_keputusan'];
         $stmtTcDitolakDetail = $db->prepare("SELECT pp.id FROM layanan_tunda_cair tc JOIN pengajuan_pinjaman pp ON pp.id=tc.pengajuan_id WHERE tc.user_id=? AND tc.status='ditolak' AND pp.status='disetujui' AND NOT EXISTS (SELECT 1 FROM pinjaman p WHERE p.pengajuan_id=pp.id) ORDER BY tc.diputuskan_at DESC, tc.id DESC LIMIT 1");
         $stmtTcDitolakDetail->execute([(int)$userId]);
         $hasil['detail'] = [
             'pencairan'=>(int)$db->query("SELECT pp.id FROM pengajuan_pinjaman pp WHERE pp.status='disetujui' AND NOT EXISTS(SELECT 1 FROM pinjaman p WHERE p.pengajuan_id=pp.id) ORDER BY pp.id DESC LIMIT 1")->fetchColumn(),
-            'tc_ditolak'=>(int)$stmtTcDitolakDetail->fetchColumn()
+            'tc_ditolak'=>(int)$stmtTcDitolakDetail->fetchColumn(),
+            'transfer_menunggu'=>(int)$db->query("SELECT id FROM pembayaran_angsuran WHERE jenis='anggota' AND metode='transfer' AND status='menunggu' ORDER BY dibuat_pada LIMIT 1")->fetchColumn(),
         ];
+        $stmtMutasiKeputusan=$db->prepare("SELECT id FROM pengajuan_mutasi_angsuran WHERE jenis='hari' AND diajukan_oleh=? AND status IN ('disetujui','ditolak') ORDER BY diputuskan_pada DESC,id DESC LIMIT 1");$stmtMutasiKeputusan->execute([(int)$userId]);$hasil['detail']['mutasi_keputusan']=(int)$stmtMutasiKeputusan->fetchColumn();
         foreach (['menunggu','disetujui','ditolak','dicairkan','batal_cair'] as $statusPengajuan) {
             $stmt=$db->prepare('SELECT id FROM pengajuan_pinjaman WHERE user_id=? AND status=? ORDER BY tanggal_persetujuan DESC,id DESC LIMIT 1');
             $stmt->execute([(int)$userId,$statusPengajuan]);

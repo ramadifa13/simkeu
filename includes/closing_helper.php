@@ -167,7 +167,7 @@ if (!function_exists('closingBulanValid')) {
         return ['jumlah' => $hit['jumlah'], 'total' => $hit['total']];
     }
 
-    function tutupClosingAngsuran($db, $bulan, $userId, $catatan = '') {
+    function tutupClosingAngsuran($db, $bulan, $userId, $catatan = '', $ttdBendahara = '', $ttdPengurus = '') {
         if (!closingBulanValid($bulan)) throw new Exception('Bulan closing tidak valid.');
         if (closingBulanTerkunci($db, $bulan)) throw new Exception('Periode tersebut sudah terkunci.');
         $awal = $bulan . '-01'; $akhir = date('Y-m-t', strtotime($awal));
@@ -194,12 +194,12 @@ if (!function_exists('closingBulanValid')) {
                 $db->prepare("DELETE FROM closing_angsuran_detail WHERE closing_id=?")->execute([$closingId]);
                 $db->prepare("UPDATE closing_angsuran_bulanan
                               SET status='terkunci', ditutup_at=?, ditutup_oleh=?, dibuka_at=NULL, dibuka_oleh=NULL,
-                                  catatan=?, total_pembayaran=0, jumlah_pembayaran=0
+                                  catatan=?, ttd_bendahara=?, ttd_pengurus=?, total_pembayaran=0, jumlah_pembayaran=0
                               WHERE id=?")
-                   ->execute([$now, $userId, $catatanVal, $closingId]);
+                   ->execute([$now, $userId, $catatanVal, $ttdBendahara ?: null, $ttdPengurus ?: null, $closingId]);
             } else {
-                $q = $db->prepare("INSERT INTO closing_angsuran_bulanan(bulan,status,ditutup_at,ditutup_oleh,catatan,total_pembayaran,jumlah_pembayaran) VALUES(?,?,?,?,?,0,0)");
-                $q->execute([$bulan, 'terkunci', $now, $userId, $catatanVal]);
+                $q = $db->prepare("INSERT INTO closing_angsuran_bulanan(bulan,status,ditutup_at,ditutup_oleh,catatan,ttd_bendahara,ttd_pengurus,total_pembayaran,jumlah_pembayaran) VALUES(?,?,?,?,?,?,?,0,0)");
+                $q->execute([$bulan, 'terkunci', $now, $userId, $catatanVal, $ttdBendahara ?: null, $ttdPengurus ?: null]);
                 $closingId = (int) $db->lastInsertId();
             }
 

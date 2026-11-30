@@ -7,7 +7,7 @@ $anggotaQ=$db->prepare('SELECT id FROM anggota WHERE user_id=?');
 $anggotaQ->execute([(int)$_SESSION['user_id']]);
 $anggotaId=(int)$anggotaQ->fetchColumn();
 $id=(int)($_GET['id']??0);
-$q=$db->prepare("SELECT b.id,b.kode_pembayaran,b.pinjaman_id,b.jumlah,b.referensi,b.dibuat_pada,b.diverifikasi_pada,p.kode_pinjaman,p.sisa_pokok,a.nama_lengkap,a.kode_anggota FROM pembayaran_angsuran b JOIN pinjaman p ON p.id=b.pinjaman_id JOIN anggota a ON a.id=b.anggota_id WHERE b.id=? AND b.anggota_id=? AND b.metode='transfer' AND b.jenis='anggota' AND b.status='diterima'");
+$q=$db->prepare("SELECT b.id,b.kode_pembayaran,b.pinjaman_id,b.jumlah,b.referensi,b.dibuat_pada,b.diverifikasi_pada,p.kode_pinjaman,COALESCE(b.sisa_pokok_setelah,p.sisa_pokok) sisa_pokok,a.nama_lengkap,a.kode_anggota FROM pembayaran_angsuran b JOIN pinjaman p ON p.id=b.pinjaman_id JOIN anggota a ON a.id=b.anggota_id WHERE b.id=? AND b.anggota_id=? AND b.metode='transfer' AND b.jenis='anggota' AND b.status='diterima'");
 $q->execute([$id,$anggotaId]);
 $p=$q->fetch(PDO::FETCH_ASSOC);
 if(!$p){http_response_code(404);exit('Kwitansi transfer tidak ditemukan.');}

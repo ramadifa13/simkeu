@@ -22,7 +22,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tutup_closing'])) {
         try {
             layananValidasiToken();
             $b = trim($_POST['bulan'] ?? '');
-            $h = tutupClosingAngsuran($db, $b, $_SESSION['user_id'], trim($_POST['catatan'] ?? ''));
+            $ttdBendahara = validasiTtdDataUrl((string)($_POST['ttd_bendahara'] ?? ''), 'Tanda tangan Bendahara');
+            $ttdPengurus = validasiTtdDataUrl((string)($_POST['ttd_pengurus'] ?? ''), 'Tanda tangan Pengurus');
+            $h = tutupClosingAngsuran($db, $b, $_SESSION['user_id'], trim($_POST['catatan'] ?? ''), $ttdBendahara, $ttdPengurus);
             $_SESSION['success'] = 'Periode ' . $b . ' berhasil dikunci ('
                 . $h['jumlah_pembayaran'] . ' pembayaran, '
                 . formatRupiah((float)$h['total_pembayaran']) . ').';
@@ -156,6 +158,8 @@ $page_title = 'Closing Angsuran';
                         <form method="post" class="ui-cl-form" id="closingLockForm">
                             <?php echo layananToken(); ?>
                             <input type="hidden" name="tutup_closing" value="1">
+                            <input type="hidden" name="ttd_bendahara" id="ttd_bendahara">
+                            <input type="hidden" name="ttd_pengurus" id="ttd_pengurus">
                             <div class="ui-cl-form-grid">
                                 <div class="ui-cl-field">
                                     <label class="form-label" for="closing_bulan">Bulan yang ditutup</label>
@@ -170,7 +174,19 @@ $page_title = 'Closing Angsuran';
                                     <button type="submit" class="btn btn-primary w-100" onclick="return confirm('Kunci periode ini? Perubahan angsuran di bulan tersebut akan diblokir.')">
                                         <i class="ti ti-lock me-1" aria-hidden="true"></i>Kunci periode
                                     </button>
+                                    <a class="btn btn-outline-danger w-100 mt-2" id="closingPdfPreviewLink" target="_blank" rel="noopener" href="../admin/cetak_closing_angsuran.php?bulan=<?php echo htmlspecialchars($bulanDefault); ?>">
+                                        <i class="ti ti-file-type-pdf me-1" aria-hidden="true"></i>Pratinjau PDF
+                                    </a>
                                 </div>
+                            </div>
+                            <div class="row g-3 mt-1">
+                                <?php foreach ([['bendahara', 'Bendahara'], ['pengurus', 'Pengurus Koperasi']] as [$key, $label]): ?>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="canvas_ttd_<?php echo $key; ?>">Tanda tangan <?php echo htmlspecialchars($label); ?> <span class="text-muted">(opsional)</span></label>
+                                    <canvas id="canvas_ttd_<?php echo $key; ?>" width="700" height="180" style="width:100%;height:110px;border:1px solid #ced4da;border-radius:.5rem;background:#fff;touch-action:none"></canvas>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary mt-1" data-clear-signature="<?php echo $key; ?>">Hapus tanda tangan</button>
+                                </div>
+                                <?php endforeach; ?>
                             </div>
                         </form>
                         <div class="ui-cl-preview" id="closingPreview" data-locked='<?php echo htmlspecialchars(json_encode(array_keys($lockedSet), JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>' data-map='<?php echo htmlspecialchars(json_encode($previewMap, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>'>
@@ -213,7 +229,7 @@ $page_title = 'Closing Angsuran';
                                         <th>Ditutup oleh</th>
                                         <th>Waktu</th>
                                         <th>Catatan</th>
-                                        <?php if (can('closing.unlock')): ?><th class="text-end">Aksi</th><?php endif; ?>
+                                        <th class="text-end">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -240,8 +256,9 @@ $page_title = 'Closing Angsuran';
                                         <td><?php echo htmlspecialchars($row['nama_lengkap'] ?: '—'); ?></td>
                                         <td data-order="<?php echo htmlspecialchars((string)$row['ditutup_at']); ?>"><?php echo formatTanggalUi($row['ditutup_at'], true); ?></td>
                                         <td class="text-muted"><?php echo nl2br(htmlspecialchars($row['catatan'] ?: '—')); ?></td>
-                                        <?php if (can('closing.unlock')): ?>
                                         <td class="text-end">
+                                            <a class="btn btn-sm btn-outline-danger mb-1" target="_blank" rel="noopener" href="../admin/cetak_closing_angsuran.php?bulan=<?php echo rawurlencode((string)$row['bulan']); ?>"><i class="ti ti-file-type-pdf me-1" aria-hidden="true"></i>Cetak PDF</a>
+                                            <?php if (can('closing.unlock')): ?>
                                             <?php if ($row['status'] === 'terkunci'): ?>
                                             <button type="button" class="btn btn-sm btn-outline-warning"
                                                     data-bs-toggle="modal" data-bs-target="#bukaClosingModal"
@@ -252,8 +269,8 @@ $page_title = 'Closing Angsuran';
                                             <?php else: ?>
                                             <span class="text-muted">—</span>
                                             <?php endif; ?>
+                                            <?php endif; ?>
                                         </td>
-                                        <?php endif; ?>
                                     </tr>
                                 <?php endforeach; ?>
                                 </tbody>
@@ -326,9 +343,31 @@ $page_title = 'Closing Angsuran';
         s.textContent = locked[b] ? 'Sudah terkunci' : 'Siap dikunci';
         s.classList.toggle('is-locked', !!locked[b]);
       }
+      var pdfLink = document.getElementById('closingPdfPreviewLink');
+      if (pdfLink) pdfLink.href = '../admin/cetak_closing_angsuran.php?bulan=' + encodeURIComponent(b);
     }
     bulanEl.addEventListener('change', sync);
     sync();
+  }
+
+  var closingForm = document.getElementById('closingLockForm');
+  if (closingForm) {
+    ['bendahara', 'pengurus'].forEach(function (key) {
+      var canvas = document.getElementById('canvas_ttd_' + key);
+      var field = document.getElementById('ttd_' + key);
+      if (!canvas || !field) return;
+      var ctx = canvas.getContext('2d');
+      ctx.strokeStyle = '#173f35'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      var drawing = false, signed = false;
+      function point(e) { var r = canvas.getBoundingClientRect(); return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}; }
+      canvas.addEventListener('pointerdown', function(e) { drawing=true; signed=true; canvas.setPointerCapture(e.pointerId); var p=point(e); ctx.beginPath(); ctx.moveTo(p.x,p.y); });
+      canvas.addEventListener('pointermove', function(e) { if (!drawing) return; var p=point(e); ctx.lineTo(p.x,p.y); ctx.stroke(); });
+      function stop() { drawing=false; }
+      canvas.addEventListener('pointerup', stop); canvas.addEventListener('pointercancel', stop);
+      var clear = document.querySelector('[data-clear-signature="' + key + '"]');
+      if (clear) clear.addEventListener('click', function() { ctx.clearRect(0,0,canvas.width,canvas.height); signed=false; field.value=''; });
+      closingForm.addEventListener('submit', function() { field.value=signed ? canvas.toDataURL('image/png') : ''; });
+    });
   }
 
   var bukaModal = document.getElementById('bukaClosingModal');

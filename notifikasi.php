@@ -22,6 +22,8 @@ $routes = [
         'prioritas' => 'admin/laporan_lunas.php?tab=lunas',
         'laporan_macet' => 'admin/laporan_lunas.php?tab=lunas',
         'pembayaran_denda' => 'admin/laporan_denda.php',
+        'transfer_menunggu' => 'admin/transfer_angsuran.php',
+        'mutasi_menunggu' => 'admin/mutasi_angsuran.php',
     ],
     'teller' => [
         'pengajuan_menunggu' => 'teller/pengajuan.php',
@@ -37,6 +39,8 @@ $routes = [
         'jatuh_tempo' => 'teller/angsuran.php#daftar-angsuran',
         'terlambat' => 'teller/layanan.php?tab=macet',
         'denda_tertunggak' => 'teller/laporan_denda.php',
+        'transfer_menunggu' => 'teller/transfer_angsuran.php',
+        'mutasi_keputusan' => 'teller/mutasi_angsuran.php',
     ],
     'anggota' => [
         'anggota_pengajuan' => 'anggota/pinjaman.php',
@@ -46,6 +50,7 @@ $routes = [
         'anggota_terlambat' => 'anggota/pinjaman.php',
         'anggota_denda' => 'anggota/pinjaman.php',
         'anggota_jaminan' => 'anggota/pinjaman.php',
+        'transfer_status' => 'anggota/transfer_angsuran.php',
     ],
 ];
 

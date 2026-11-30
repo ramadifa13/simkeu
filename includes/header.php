@@ -51,6 +51,8 @@ if (isset($_SESSION['role']) && in_array($_SESSION['role'], ['admin', 'teller', 
                 ['prioritas', 'Pengajuan anggota prioritas', '../notifikasi.php?target=prioritas', 'ti-star'],
                 ['laporan_macet', 'Laporan pinjaman macet', '../notifikasi.php?target=laporan_macet', 'ti-alert-triangle'],
                 ['pembayaran_denda', 'Pembayaran denda perlu ditinjau', '../notifikasi.php?target=pembayaran_denda', 'ti-receipt-2'],
+                ['transfer_menunggu', 'Transfer angsuran perlu diverifikasi', '../notifikasi.php?target=transfer_menunggu', 'ti-building-bank'],
+                ['mutasi_menunggu', 'Permohonan pindah hari angsuran', '../notifikasi.php?target=mutasi_menunggu', 'ti-calendar-cog'],
             ];
         } elseif ($_SESSION['role'] === 'teller') {
             $headerNotifItems = [
@@ -67,6 +69,8 @@ if (isset($_SESSION['role']) && in_array($_SESSION['role'], ['admin', 'teller', 
                 ['jatuh_tempo', 'Angsuran jatuh tempo dalam 7 hari', '../notifikasi.php?target=jatuh_tempo', 'ti-calendar-event'],
                 ['terlambat', 'Angsuran melewati jatuh tempo', '../notifikasi.php?target=terlambat', 'ti-clock'],
                 ['denda_tertunggak', 'Denda belum dibayar', '../notifikasi.php?target=denda_tertunggak', 'ti-alert-triangle'],
+                ['transfer_menunggu', 'Transfer angsuran perlu diverifikasi', '../notifikasi.php?target=transfer_menunggu', 'ti-building-bank'],
+                ['mutasi_keputusan', 'Keputusan pindah hari angsuran', '../notifikasi.php?target=mutasi_keputusan', 'ti-calendar-check'],
             ];
         } else {
             $headerNotifItems = [
@@ -77,6 +81,7 @@ if (isset($_SESSION['role']) && in_array($_SESSION['role'], ['admin', 'teller', 
                 ['anggota_terlambat', 'Angsuran melewati jatuh tempo', '../notifikasi.php?target=anggota_terlambat', 'ti-clock'],
                 ['anggota_denda', 'Tagihan denda belum lunas', '../notifikasi.php?target=anggota_denda', 'ti-alert-triangle'],
                 ['anggota_jaminan', 'Status pengembalian barang AGTJ', '../notifikasi.php?target=anggota_jaminan', 'ti-package'],
+                ['transfer_status', 'Status transfer angsuran', '../notifikasi.php?target=transfer_status', 'ti-building-bank'],
             ];
         }
     } catch (Exception $e) {
@@ -92,6 +97,7 @@ $faToTi = [
     'ti-alert-triangle' => 'ti-alert-triangle', 'ti-receipt-2' => 'ti-receipt-2', 'ti-hourglass' => 'ti-hourglass',
     'ti-circle-check' => 'ti-circle-check', 'ti-circle-x' => 'ti-circle-x', 'ti-cash' => 'ti-cash',
     'ti-ban' => 'ti-ban', 'ti-history' => 'ti-history', 'ti-calendar-check' => 'ti-calendar-check',
+    'ti-building-bank' => 'ti-building-bank', 'ti-calendar-cog' => 'ti-calendar-cog',
     'ti-calendar-event' => 'ti-calendar-event', 'ti-clock' => 'ti-clock', 'ti-file-text' => 'ti-file-text',
 ];
 $hdrRole = $_SESSION['role'] ?? '';

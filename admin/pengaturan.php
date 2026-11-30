@@ -82,6 +82,22 @@ if ($_POST && isset($_POST['update_koperasi'])) {
 }
 
 // Handle logo upload
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_qris'])) {
+    try {
+        layananValidasiToken();
+        $qris = validasiFotoUpload('qris_image', 'Gambar QRIS', null, true);
+        $dir = pastikanFolderUpload('logo') . DIRECTORY_SEPARATOR;
+        $filename = 'qris_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $qris['ext'];
+        $target = $dir . $filename;
+        if (!kompresDanSimpanGambar($qris['tmp'], $target, $qris['ext'])) throw new Exception('QRIS gagal disimpan.');
+        $old = $db->query('SELECT qris_image FROM koperasi WHERE id=1')->fetchColumn();
+        $db->prepare('UPDATE koperasi SET qris_image=? WHERE id=1')->execute([$filename]);
+        if ($old && basename((string)$old) !== $filename && is_file($dir . basename((string)$old))) @unlink($dir . basename((string)$old));
+        $_SESSION['success'] = 'Gambar QRIS untuk pembayaran angsuran berhasil diperbarui.';
+    } catch (Throwable $e) { $_SESSION['error'] = 'Gagal menyimpan QRIS: ' . $e->getMessage(); }
+    header('Location: pengaturan.php'); exit();
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_logo'])) {
     try {
         $logo = validasiFotoUpload('logo', 'Logo koperasi', 1024 * 1024, true);
@@ -266,6 +282,11 @@ $logoAda = !empty($koperasi['logo']) && is_file($logoPath);
 
                 <div class="ui-set-grid">
                     <div class="ui-set-main">
+                        <div class="card ui-set-card mb-3">
+                            <div class="card-header ui-dash-sec"><span class="ui-dash-sec-title"><i class="ti ti-qrcode" aria-hidden="true"></i>QRIS pembayaran angsuran</span></div>
+                            <div class="card-body"><p class="text-muted">Unggah QRIS resmi koperasi yang akan ditampilkan kepada anggota pada saat memilih pembayaran QRIS.</p><?php if(!empty($koperasi['qris_image'])):?><img src="../uploads/logo/<?php echo rawurlencode(basename((string)$koperasi['qris_image'])); ?>" alt="QRIS koperasi" style="max-width:260px;max-height:260px" class="img-thumbnail mb-3 d-block"><?php endif; ?><form method="post" enctype="multipart/form-data"><?php echo layananToken(); ?><input type="hidden" name="upload_qris" value="1"><div class="input-group"><input type="file" name="qris_image" accept="image/jpeg,image/png,image/webp" class="form-control" required><button class="btn btn-outline-primary">Simpan QRIS</button></div></form></div>
+                        </div>
+
                         <div class="card ui-set-card mb-3">
                             <div class="card-header ui-dash-sec">
                                 <span class="ui-dash-sec-title"><i class="ti ti-building" aria-hidden="true"></i>Profil koperasi</span>

@@ -316,6 +316,7 @@ function terapkanPembayaranAngsuran(PDO $db, int $pinjamanId, float $jumlah, int
         $db->prepare("INSERT INTO layanan_pembayaran(angsuran_id,pinjaman_id,user_id,jenis,jumlah,metode,bukti,pembayaran_angsuran_id) VALUES(?,?,?,'angsuran',?,?, '',?)")->execute([$x['angsuran_id'],$pinjamanId,$userId,$x['jumlah'],$metode,$pembayaranId]);
     }
     $db->prepare("UPDATE pinjaman SET sisa_pokok=GREATEST(0,sisa_pokok-?),status='aktif' WHERE id=?")->execute([$pokokTotal,$pinjamanId]);
+    $sisaQ=$db->prepare('SELECT sisa_pokok FROM pinjaman WHERE id=?');$sisaQ->execute([$pinjamanId]);$sisaSetelah=(float)$sisaQ->fetchColumn();$db->prepare('UPDATE pembayaran_angsuran SET sisa_pokok_setelah=? WHERE id=?')->execute([$sisaSetelah,$pembayaranId]);
     if (function_exists('tandaiLunasBilaSelesai')) tandaiLunasBilaSelesai($db,$pinjamanId);
     layananAudit($db,$pinjamanId,'bayar_angsuran_fifo','Pembayaran '.$kode.'; Rp '.number_format($jumlah,2,'.','').' alokasi FIFO; '.$jenis);
     return ['pembayaran_id'=>$pembayaranId,'transaksi_id'=>$transaksiId,'alokasi'=>$alokasi,'total'=>$jumlah];
@@ -356,8 +357,9 @@ function prosesReschedulingPinjaman(PDO $db,int $pinjamanId,int $adminId,string 
     if(!$db->inTransaction())throw new LogicException('Rescheduling harus dilakukan dalam transaksi.');
     $alasan=trim($alasan);if(mb_strlen($alasan)<5)throw new InvalidArgumentException('Alasan rescheduling minimal 5 karakter.');
     $tanggalAksi=$tanggalAksi?:date('Y-m-d');
-    $q=$db->prepare('SELECT p.*,pp.hari_angsuran,pp.kategori_shu,pp.ketua_kelompok_id,pp.kelompok_angsuran_id AS kelompok_pengajuan_id FROM pinjaman p JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id WHERE p.id=? FOR UPDATE');$q->execute([$pinjamanId]);$p=$q->fetch(PDO::FETCH_ASSOC);
+    $q=$db->prepare('SELECT p.*,pp.hari_angsuran,pp.kategori_shu,pp.ketua_kelompok_id,pp.kelompok_angsuran_id AS kelompok_pengajuan_id,jp.memerlukan_jaminan FROM pinjaman p JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE p.id=? FOR UPDATE');$q->execute([$pinjamanId]);$p=$q->fetch(PDO::FETCH_ASSOC);
     if(!$p||!in_array($p['status'],['aktif','macet'],true))throw new RuntimeException('Pinjaman aktif tidak ditemukan.');
+    if(!empty($p['memerlukan_jaminan']))throw new RuntimeException('Rescheduling hanya tersedia untuk pinjaman AGT tanpa jaminan. Pinjaman AGTJ tidak dapat di-reschedule.');
     $child=$db->prepare('SELECT id FROM pinjaman WHERE reschedule_parent_id=? LIMIT 1 FOR UPDATE');$child->execute([$pinjamanId]);if($child->fetchColumn()||!empty($p['is_rescheduling'])||$p['status']==='reschedule')throw new RuntimeException('Pinjaman ini sudah pernah di-reschedule dan tidak dapat diproses ulang.');
     $aging=hitungDPDPinjaman($db,$pinjamanId,$tanggalAksi);if(!in_array((int)$aging['kol'],[2,3,4],true))throw new RuntimeException('Rescheduling hanya tersedia untuk KOL 2 sampai KOL 4.');
     $pending=$db->prepare("SELECT COUNT(*) FROM pembayaran_angsuran WHERE pinjaman_id=? AND status='menunggu'");$pending->execute([$pinjamanId]);if((int)$pending->fetchColumn()>0)throw new RuntimeException('Selesaikan verifikasi setoran yang masih menunggu sebelum rescheduling.');

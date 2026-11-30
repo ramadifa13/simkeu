@@ -2,7 +2,7 @@
 require_once '../includes/auth.php';
 require_once '../config/config.php';
 
-if (!isTeller()) {
+if (!isTeller() && !isAdmin()) {
     $_SESSION['error'] = 'Anda tidak memiliki akses ke halaman ini';
     header('Location: ../login.php');
     exit();
@@ -79,7 +79,7 @@ $stmt_transactions->execute([':tanggal' => $selected_date]);
 $transactions = $stmt_transactions->fetchAll(PDO::FETCH_ASSOC);
 
 $stmt_angsuran = $db->prepare(
-    "SELECT a.*, ang.kode_anggota, ang.nama_lengkap, p.kode_pinjaman,
+    "SELECT a.*, ang.id AS anggota_id, ang.kode_anggota, ang.nama_lengkap, p.kode_pinjaman,
             (SELECT MAX(t.tanggal_transaksi) FROM transaksi t
               WHERE t.keterangan = CONCAT('Pembayaran angsuran ke-', a.angsuran_ke, ' - ', p.kode_pinjaman)
                 AND t.jumlah > 0) AS waktu_bayar,
@@ -312,6 +312,7 @@ $countKas = count($kas_transactions);
                                         <th class="text-center">Ke</th>
                                         <th>Jatuh tempo</th>
                                         <th class="text-end">Jumlah</th>
+                                        <th>Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -339,6 +340,7 @@ $countKas = count($kas_transactions);
                                             <span class="ui-lhari-meta text-danger">incl. denda <?php echo formatRupiah($a['denda']); ?></span>
                                             <?php endif; ?>
                                         </td>
+                                        <td><a class="btn btn-sm btn-outline-danger" target="_blank" rel="noopener" href="cetak_laporan_harian_anggota.php?<?php echo htmlspecialchars(http_build_query(['tanggal'=>$selected_date,'anggota_id'=>(int)$a['anggota_id']])); ?>"><i class="ti ti-file-type-pdf me-1"></i>PDF</a></td>
                                     </tr>
                                 <?php endforeach; ?>
                                 </tbody>
