@@ -790,12 +790,16 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
                                                     <div class="ui-pj-calc-title">Perhitungan pinjaman</div>
                                                     <div class="ui-pj-calc-sub">Estimasi berdasarkan jumlah, tenor, dan frekuensi</div>
                                                 </div>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="toggleBunga" aria-label="Tampilkan bunga flat" aria-pressed="false"><i class="ti ti-eye" aria-hidden="true"></i></button>
                                             </div>
                                             <div class="ui-pj-calc-grid">
                                                 <div class="ui-pj-calc-card">
                                                     <span class="ui-pj-calc-label">Bunga (flat)</span>
-                                                    <div class="ui-pj-calc-value" id="displayBunga">0%</div>
-                                                    <div class="ui-pj-calc-note" id="displayBiayaAgtj" hidden></div>
+                                                    <div class="ui-pj-calc-value" id="displayBunga" data-visible-value="0%">••••</div>
+                                                </div>
+                                                <div class="ui-pj-calc-card" id="cardBiayaAgtj" hidden>
+                                                    <span class="ui-pj-calc-label">Tambahan khusus AGTJ</span>
+                                                    <div class="ui-pj-calc-value" id="displayBiayaAgtj"></div>
                                                 </div>
                                                 <div class="ui-pj-calc-card">
                                                     <span class="ui-pj-calc-label">Total kembali</span>
@@ -928,6 +932,16 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
         const jumlahHidden = document.getElementById('jumlahPinjaman');
         const tenorSelect = document.getElementById('tenorSelect');
         const calculationInfo = document.getElementById('calculationInfo');
+        const bungaToggle = document.getElementById('toggleBunga');
+        let bungaFlatTampil = false;
+        if (bungaToggle) bungaToggle.addEventListener('click', function () {
+            bungaFlatTampil = !bungaFlatTampil;
+            const bunga = document.getElementById('displayBunga');
+            bunga.textContent = bungaFlatTampil ? bunga.dataset.visibleValue : '••••';
+            bungaToggle.innerHTML = bungaFlatTampil ? '<i class="ti ti-eye-off" aria-hidden="true"></i>' : '<i class="ti ti-eye" aria-hidden="true"></i>';
+            bungaToggle.setAttribute('aria-pressed', bungaFlatTampil ? 'true' : 'false');
+            bungaToggle.setAttribute('aria-label', bungaFlatTampil ? 'Sembunyikan bunga flat' : 'Tampilkan bunga flat');
+        });
         const jaminanFields = document.getElementById('jaminanFields');
         let allowSubmit = false;
 
@@ -1227,15 +1241,19 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
                     return;
                 }
                 const akhir = h.rincian[h.rincian.length - 1].jumlah;
-                document.getElementById('displayBunga').textContent = gadai
+                const bungaText = gadai
                     ? tarif[tenor] + '% bunga dasar · total bunga ' + formatRp(h.totalBunga)
                     : (frekuensi === 'dua_mingguan' ? '45%' : tarif[tenor] + '%');
+                const displayBunga = document.getElementById('displayBunga');
+                displayBunga.dataset.visibleValue = bungaText;
+                displayBunga.textContent = bungaFlatTampil ? bungaText : '••••';
                 const biayaAgtj = document.getElementById('displayBiayaAgtj');
+                const cardBiayaAgtj = document.getElementById('cardBiayaAgtj');
                 if (biayaAgtj) {
-                    biayaAgtj.hidden = !gadai;
+                    cardBiayaAgtj.hidden = !gadai;
                     biayaAgtj.textContent = gadai
-                        ? 'Biaya tambahan AGTJ: Rp ' + h.tambahanMingguanGadai.toLocaleString('id-ID') + ' total (Rp ' + h.biayaMingguanGadai.toLocaleString('id-ID') + ' per minggu)'
-                            + (h.biayaTenorGadai > 0 ? ' + biaya tenor Rp ' + h.biayaTenorGadai.toLocaleString('id-ID') : '')
+                        ? 'Rp ' + h.tambahanMingguanGadai.toLocaleString('id-ID') + ' total · Rp ' + h.biayaMingguanGadai.toLocaleString('id-ID') + ' per minggu'
+                            + (h.biayaTenorGadai > 0 ? ' · biaya tenor Rp ' + h.biayaTenorGadai.toLocaleString('id-ID') : '')
                         : '';
                 }
                 document.getElementById('displayTotal').textContent = formatRp(h.total);

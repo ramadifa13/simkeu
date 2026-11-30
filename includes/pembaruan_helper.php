@@ -362,7 +362,7 @@ function prosesReschedulingPinjaman(PDO $db,int $pinjamanId,int $adminId,string 
     $pokok=max(0.0,(float)$p['sisa_pokok']);if($pokok<=0.005)throw new RuntimeException('Sisa pokok tidak tersedia untuk rescheduling.');
     $profitQ=$db->prepare("SELECT COALESCE(SUM(GREATEST(0,a.bunga-COALESCE(x.bunga_dibayar,0))),0) FROM angsuran a LEFT JOIN (SELECT pa.angsuran_id,SUM(pa.bunga) bunga_dibayar FROM pembayaran_angsuran_alokasi pa JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id WHERE b.status='diterima' GROUP BY pa.angsuran_id) x ON x.angsuran_id=a.id WHERE a.pinjaman_id=? AND a.status<>'lunas'");$profitQ->execute([$pinjamanId]);$keuntunganTersisa=(float)$profitQ->fetchColumn();
     $rate=(float)$p['bunga'];$profitBaru=min(round($pokok*$rate/100,2),round($keuntunganTersisa,2));$tenorBaru=max(1,(int)$p['tenor']*2);$hitung=hitungPinjaman($pokok,$pokok>0?$profitBaru/$pokok*100:0,$tenorBaru,$p['frekuensi'],'flat');
-    $jumlahCicilan=(int)$hitung['jumlah_cicilan'];$tglPertama=(new DateTimeImmutable($tanggalAksi))->modify('+7 days');$tanggalJatuhTempo=[];
+    $jumlahCicilan=(int)$hitung['jumlah_cicilan'];$tglPertama=new DateTimeImmutable($tanggalAksi);$tanggalJatuhTempo=[];
     for($i=1;$i<=$jumlahCicilan;$i++){
         if($i===1)$d=$tglPertama;
         elseif($p['frekuensi']==='mingguan')$d=$tglPertama->modify('+'.(($i-1)*7).' days');

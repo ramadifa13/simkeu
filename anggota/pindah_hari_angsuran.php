@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/../includes/auth.php';
-checkAnggota();
+http_response_code(403);
+exit('Permohonan pindah angsuran hanya dapat diajukan melalui Teller.');
 require_once __DIR__.'/../includes/pembaruan_helper.php';
 $q=$db->prepare('SELECT id FROM anggota WHERE user_id=? LIMIT 1');
 $q->execute([(int)$_SESSION['user_id']]);
