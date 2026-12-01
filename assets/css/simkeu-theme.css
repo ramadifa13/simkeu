@@ -4857,12 +4857,120 @@ button.ui-dash-btn-add:hover{
 .ui-mutasi-eligibility.is-ready .ui-mutasi-eligibility-icon{background:#d1f1df;color:#137447}
 .ui-mutasi-eligibility.is-blocked{border-color:#f0c7a8;background:linear-gradient(135deg,#fff8f1,#fff1e5);color:#84431d}
 .ui-mutasi-eligibility.is-blocked .ui-mutasi-eligibility-icon{background:#ffe3c9;color:#b45309}
+.ui-mutasi-detail-modal{--ui-mutasi-green:#07432a}
+.ui-mutasi-detail-modal .modal-content,.ui-mutasi-detail-modal .modal-header,.ui-mutasi-detail-modal .modal-footer,
+.ui-mutasi-detail-modal .ui-mutasi-profile-hero,.ui-mutasi-detail-modal .ui-mutasi-avatar,
+.ui-mutasi-detail-modal .ui-mutasi-identity-meta>div,.ui-mutasi-detail-modal .ui-mutasi-information-nav span,
+.ui-mutasi-detail-modal .ui-mutasi-personal-grid>div,.ui-mutasi-detail-modal .ui-mutasi-loan-grid>div,
+.ui-mutasi-detail-modal .ui-mutasi-eligibility{border-color:var(--ui-mutasi-green)!important}
+.ui-mutasi-detail-modal .ui-mutasi-information-layout{display:grid;grid-template-columns:minmax(13rem, .78fr) minmax(0, 2fr);gap:1rem;align-items:start}
+.ui-mutasi-detail-modal .ui-mutasi-sidebar{display:grid;gap:.85rem;min-width:0}
+.ui-mutasi-detail-modal .ui-mutasi-profile-hero{padding:1.15rem;border:1px solid;border-radius:1rem;background:linear-gradient(145deg,#07432a,#0a5b3b);color:#fff;box-shadow:0 10px 28px rgba(7,67,42,.18)}
+.ui-mutasi-detail-modal .ui-mutasi-identity{display:flex;align-items:center;gap:.85rem;min-width:0}
+.ui-mutasi-detail-modal .ui-mutasi-avatar{display:grid;place-items:center;width:4.2rem;height:4.2rem;flex:0 0 4.2rem;overflow:hidden;border:2px solid #fff;border-radius:50%;background:#e4f3e9;color:#07432a;font-size:1.2rem;font-weight:800}
+.ui-mutasi-detail-modal .ui-mutasi-avatar img{width:100%;height:100%;object-fit:cover}
+.ui-mutasi-detail-modal .ui-mutasi-eyebrow,.ui-mutasi-detail-modal .ui-mutasi-identity-meta span{color:#cce4d5;font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.ui-mutasi-detail-modal .ui-mutasi-name{margin:0 0 .45rem;color:#fff;font-size:1.02rem;font-weight:800;line-height:1.3;overflow-wrap:anywhere}
+.ui-mutasi-detail-modal .ui-mutasi-chips{display:flex;flex-wrap:wrap;gap:.35rem}
+.ui-mutasi-detail-modal .ui-mutasi-chips span{padding:.23rem .55rem;border:1px solid rgba(255,255,255,.4);border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-size:.72rem;font-weight:700}
+.ui-mutasi-detail-modal .ui-mutasi-identity-meta{display:grid;gap:.55rem;margin-top:1rem}
+.ui-mutasi-detail-modal .ui-mutasi-identity-meta>div{display:grid;gap:.18rem;padding:.65rem .7rem;border:1px solid;border-radius:.7rem;background:rgba(255,255,255,.08)}
+.ui-mutasi-detail-modal .ui-mutasi-identity-meta strong{color:#fff;font-size:.84rem;overflow-wrap:anywhere}
+.ui-mutasi-detail-modal .ui-mutasi-information-nav{display:grid;gap:.45rem}
+.ui-mutasi-detail-modal .ui-mutasi-information-nav span{display:flex;align-items:center;gap:.55rem;padding:.7rem .75rem;border:1px solid;border-radius:.7rem;background:#f0f7f2;color:#07432a;font-size:.8rem;font-weight:750}
+.ui-mutasi-detail-modal .ui-mutasi-information-nav i{font-size:1rem}
+.ui-mutasi-detail-modal .ui-mutasi-information-content{display:grid;gap:1rem;min-width:0}
+.ui-mutasi-detail-modal .ui-mutasi-information-section{min-width:0;padding:1rem;border:1px solid #07432a;border-radius:.9rem;background:#fff}
+.ui-mutasi-detail-modal .ui-mutasi-information-section .ui-dash-sec{margin-bottom:.75rem}
+.ui-mutasi-detail-modal .ui-mutasi-personal-grid>div,.ui-mutasi-detail-modal .ui-mutasi-loan-grid>div{border:1px solid #07432a;background:#fbfefc}
+.ui-mutasi-decision-modal .modal-content,.ui-mutasi-decision-modal .modal-header,.ui-mutasi-decision-modal .modal-footer,
+.ui-mutasi-decision-modal .ui-mutasi-decision-details>div{border-color:#07432a}
+.ui-mutasi-decision-modal .ui-mutasi-decision-details>div{border-width:1px}
+.ui-mutasi-decision-modal .ui-mutasi-review-previous{background:#f0f7f2}
+.ui-mutasi-decision-modal .modal-dialog{width:min(860px,calc(100vw - 2rem))!important;max-width:min(860px,calc(100vw - 2rem))!important;margin-left:auto!important;margin-right:auto!important;left:auto;right:auto}
+.ui-mutasi-decision-modal .modal-content{overflow:hidden;border:1px solid #07432a;border-radius:1.15rem;background:#f5f8f6;box-shadow:0 24px 70px rgba(15,35,25,.25)}
+.ui-mutasi-decision-modal .modal-header{padding:1.1rem 1.3rem;border-bottom:1px solid #07432a;background:linear-gradient(110deg,#07432a,#0b5a3b);color:#fff}
+.ui-mutasi-decision-modal .modal-header .ui-mutasi-modal-icon{border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.12)}
+.ui-mutasi-decision-modal .modal-header .ui-dash-eyebrow{color:#cce4d5;font-size:.68rem;letter-spacing:.08em}
+.ui-mutasi-decision-modal .modal-header .modal-title{color:#fff;font-weight:800}
+.ui-mutasi-decision-modal .ui-mutasi-decision-subtitle{margin-top:.25rem;color:#d6e8dc;font-size:.78rem}
+.ui-mutasi-decision-modal .modal-header .btn-close{filter:brightness(0) invert(1);opacity:.8}
+.ui-mutasi-decision-modal .ui-mutasi-decision-body{display:grid;gap:.9rem;padding:1.1rem 1.25rem;background:#f5f8f6}
+.ui-mutasi-decision-modal .ui-mutasi-decision-section{min-width:0;padding:.95rem;border:1px solid #07432a;border-radius:.9rem;background:#fff;box-shadow:0 5px 16px rgba(7,67,42,.045)}
+.ui-mutasi-decision-modal .ui-mutasi-decision-section-title{display:flex;align-items:center;gap:.5rem;margin:0 0 .75rem;color:#07432a;font-size:.84rem;font-weight:800}
+.ui-mutasi-decision-modal .ui-mutasi-decision-section-title i{font-size:1.05rem}
+.ui-mutasi-decision-modal .ui-mutasi-decision-section-title small{color:#728077;font-size:.72rem;font-weight:500}
+.ui-mutasi-decision-modal .ui-mutasi-decision-details{gap:.55rem}
+.ui-mutasi-decision-modal .ui-mutasi-decision-details>div{padding:.65rem .75rem;border:1px solid #07432a;border-radius:.7rem;background:#fbfefc}
+.ui-mutasi-decision-modal .ui-mutasi-decision-details dt{margin-bottom:.22rem;color:#65776d;font-size:.66rem;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
+.ui-mutasi-decision-modal .ui-mutasi-decision-details dd{margin:0;color:#183b2b;font-size:.82rem;font-weight:650;line-height:1.45}
+.ui-mutasi-decision-modal .ui-mutasi-decision-details .ui-mutasi-review-previous{background:#eff7f1}
+.ui-mutasi-decision-modal .ui-mutasi-decision-note textarea{min-height:5.5rem;border-color:#b6c9bd;border-radius:.7rem;resize:vertical}
+.ui-mutasi-decision-modal .ui-mutasi-decision-note textarea:focus{border-color:#07432a;box-shadow:0 0 0 .2rem rgba(7,67,42,.12)}
+.ui-mutasi-decision-modal .ui-mutasi-decision-footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem 1.25rem;border-top:1px solid #07432a;background:#fff}
+.ui-mutasi-decision-modal .ui-mutasi-decision-hint{display:flex;align-items:center;gap:.4rem;color:#587064;font-size:.72rem}
+.ui-mutasi-decision-modal .ui-mutasi-decision-hint i{color:#07432a;font-size:1rem}
+.ui-mutasi-decision-modal .ui-mutasi-decision-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem}
+.ui-mutasi-decision-modal .ui-mutasi-decision-actions .btn{min-height:2.55rem;padding:.55rem .8rem;border-radius:.7rem;font-size:.8rem;font-weight:750}
+.ui-mutasi-decision-modal .ui-mutasi-decision-actions .btn-success{border-color:#07432a;background:#07432a}
+.ui-mutasi-decision-modal .ui-mutasi-decision-actions .btn-success:hover{border-color:#0b5a3b;background:#0b5a3b}
+.ui-mutasi-detail-modal .modal-dialog{width:min(1060px,calc(100vw - 2rem))!important;max-width:min(1060px,calc(100vw - 2rem))!important;margin-left:auto!important;margin-right:auto!important;left:auto;right:auto}
+.ui-mutasi-detail-modal .modal-content{overflow:hidden;border:1px solid #07432a;border-radius:1.2rem;background:#f5f8f6;box-shadow:0 24px 70px rgba(15,35,25,.25)}
+.ui-mutasi-detail-modal .modal-header{position:relative;padding:1.1rem 1.35rem;border-bottom:1px solid #07432a;background:linear-gradient(110deg,#07432a,#0b5a3b);color:#fff}
+.ui-mutasi-detail-modal .modal-header .ui-dash-eyebrow{color:#cce4d5}
+.ui-mutasi-detail-modal .modal-header .modal-title{color:#fff;font-weight:800;letter-spacing:-.02em}
+.ui-mutasi-detail-modal .modal-header .btn-close{filter:brightness(0) invert(1);opacity:.8}
+.ui-mutasi-detail-modal .modal-header .btn-close:hover{opacity:1}
+.ui-mutasi-detail-modal .ui-mutasi-detail-body{background:#f5f8f6}
+.ui-mutasi-detail-modal .ui-mutasi-information-content{gap:1.1rem}
+.ui-mutasi-detail-modal .ui-mutasi-information-section{box-shadow:0 6px 18px rgba(7,67,42,.045)}
+.ui-mutasi-detail-modal .ui-mutasi-information-section .ui-dash-sec-title{color:#07432a;font-weight:800}
+.ui-mutasi-detail-modal .ui-mutasi-personal-grid dt,.ui-mutasi-detail-modal .ui-mutasi-loan-grid>div>span{color:#64776d;font-size:.69rem;font-weight:750;letter-spacing:.045em;text-transform:uppercase}
+.ui-mutasi-detail-modal .ui-mutasi-personal-grid dd{margin:.25rem 0 0;color:#183b2b;font-size:.86rem;font-weight:650;line-height:1.5}
+.ui-mutasi-detail-modal .ui-mutasi-loan-grid{gap:.65rem}
+.ui-mutasi-detail-modal .ui-mutasi-loan-grid>div{padding:.75rem .8rem;border-radius:.75rem;box-shadow:0 2px 7px rgba(7,67,42,.035)}
+.ui-mutasi-detail-modal .ui-mutasi-loan-grid strong{margin-top:.24rem;color:#183b2b;font-size:.86rem}
+.ui-mutasi-detail-modal .ui-mutasi-eligibility{align-items:center;margin-top:1rem;padding:1rem 1.1rem;border-radius:.9rem;box-shadow:0 5px 16px rgba(7,67,42,.055)}
+.ui-mutasi-detail-modal .ui-mutasi-eligibility.is-ready{background:linear-gradient(135deg,#eef8f1,#e4f3e9);color:#145c3d}
+.ui-mutasi-detail-modal .ui-mutasi-eligibility.is-blocked{background:linear-gradient(135deg,#fff8f1,#fff1e5);color:#84431d}
+.ui-mutasi-detail-modal .ui-mutasi-detail-footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.9rem 1.35rem;border-top:1px solid #07432a;background:#fff}
+.ui-mutasi-detail-modal .ui-mutasi-footer-hint{display:flex;align-items:center;gap:.45rem;color:#587064;font-size:.78rem}
+.ui-mutasi-detail-modal .ui-mutasi-footer-hint i{color:#07432a;font-size:1rem}
+.ui-mutasi-detail-modal .ui-mutasi-footer-actions{display:flex;gap:.55rem}
+.ui-mutasi-detail-modal .ui-mutasi-footer-actions .btn{min-height:2.55rem;padding:.55rem .9rem;border-radius:.7rem;font-weight:700}
+.ui-mutasi-detail-modal #lanjutAjukanHari{border-color:#07432a;background:#07432a}
+.ui-mutasi-detail-modal #lanjutAjukanHari:hover{border-color:#0b5a3b;background:#0b5a3b}
 @media(max-width:575.98px){
+  .ui-mutasi-detail-modal .modal-dialog{width:calc(100vw - 1rem)!important;max-width:calc(100vw - 1rem)!important;margin:.5rem auto!important}
+  .ui-mutasi-detail-modal .modal-content{max-height:calc(100dvh - 1rem);border-radius:1rem}
+  .ui-mutasi-detail-modal .modal-header{padding:.9rem 1rem}
+  .ui-mutasi-detail-modal .ui-mutasi-detail-body{overflow-y:auto;padding:.85rem!important}
   .ui-mutasi-detail-modal .modal-header{align-items:flex-start;padding:.85rem}
   .ui-mutasi-detail-modal .modal-header .btn-close{margin:.15rem 0 0 .5rem}
   .ui-mutasi-detail-modal .ui-mutasi-personal-grid{gap:.55rem}
   .ui-mutasi-detail-modal .ui-agt-profile-name{font-size:1.15rem}
+  .ui-mutasi-detail-modal .ui-mutasi-information-layout{grid-template-columns:1fr;gap:.8rem}
+  .ui-mutasi-detail-modal .ui-mutasi-sidebar{grid-template-columns:1fr;}
+  .ui-mutasi-detail-modal .ui-mutasi-information-nav{grid-template-columns:1fr 1fr}
+  .ui-mutasi-detail-modal .ui-mutasi-profile-hero{padding:1rem}
+  .ui-mutasi-detail-modal .ui-mutasi-avatar{width:3.6rem;height:3.6rem;flex-basis:3.6rem}
+  .ui-mutasi-detail-modal .ui-mutasi-information-section{padding:.8rem}
+  .ui-mutasi-detail-modal .ui-mutasi-personal-grid{grid-template-columns:1fr}
+  .ui-mutasi-detail-modal .ui-mutasi-loan-grid{grid-template-columns:1fr 1fr}
+  .ui-mutasi-detail-modal .ui-mutasi-detail-footer{align-items:stretch;flex-direction:column;padding:.8rem 1rem}
+  .ui-mutasi-detail-modal .ui-mutasi-footer-hint{font-size:.72rem}
+  .ui-mutasi-detail-modal .ui-mutasi-footer-actions{width:100%}
+  .ui-mutasi-detail-modal .ui-mutasi-footer-actions .btn{flex:1}
   .ui-mutasi-decision-modal .modal-footer .btn{flex:1 1 100%}
+  .ui-mutasi-decision-modal .modal-dialog{width:calc(100vw - 1rem)!important;max-width:calc(100vw - 1rem)!important;margin:.5rem auto!important}
+  .ui-mutasi-decision-modal .modal-content{max-height:calc(100dvh - 1rem);border-radius:1rem}
+  .ui-mutasi-decision-modal .modal-header{padding:.9rem}
+  .ui-mutasi-decision-modal .ui-mutasi-decision-body{overflow-y:auto;gap:.7rem;padding:.8rem}
+  .ui-mutasi-decision-modal .ui-mutasi-decision-section{padding:.8rem}
+  .ui-mutasi-decision-modal .ui-mutasi-decision-details{grid-template-columns:1fr;gap:.45rem}
+  .ui-mutasi-decision-modal .ui-mutasi-decision-footer{align-items:stretch;flex-direction:column;padding:.8rem}
+  .ui-mutasi-decision-modal .ui-mutasi-decision-actions{width:100%}
+  .ui-mutasi-decision-modal .ui-mutasi-decision-actions .btn{flex:1 1 100%}
   .ui-mutasi-eligibility{gap:.65rem;padding:.8rem}
   .ui-mutasi-eligibility-icon{width:2.1rem;height:2.1rem;flex-basis:2.1rem}
 }

@@ -19,8 +19,11 @@ if($_SERVER['REQUEST_METHOD']==='POST')try{
     }else{
     if(!isAdmin())throw new RuntimeException('Keputusan mutasi hanya dapat dilakukan Admin.');
     $id=(int)($_POST['id']??0);$setuju=isset($_POST['setujui']);$catatan=trim((string)($_POST['catatan']??''));$db->beginTransaction();
-    $tgl=putuskanMutasiHariAngsuran($db,$id,(int)$_SESSION['user_id'],$setuju,$catatan);
     $q=$db->prepare('SELECT jenis,pinjaman_id FROM pengajuan_mutasi_angsuran WHERE id=?');$q->execute([$id]);$mutasi=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$mutasi)throw new RuntimeException('Permohonan mutasi tidak ditemukan.');
+    $tgl=$mutasi['jenis']==='kelompok'
+        ?putuskanMutasiKelompokOlehAdmin($db,$id,(int)$_SESSION['user_id'],$setuju,$catatan)
+        :putuskanMutasiHariAngsuran($db,$id,(int)$_SESSION['user_id'],$setuju,$catatan);
     if($setuju&&$mutasi&&$mutasi['jenis']==='hari'){
         perbaruiJadwalHariLibur($db,(int)$mutasi['pinjaman_id']);
         $q=$db->prepare("SELECT MIN(tanggal_jatuh_tempo) FROM angsuran WHERE pinjaman_id=? AND status<>'lunas'");$q->execute([(int)$mutasi['pinjaman_id']]);$tgl=$q->fetchColumn()?:$tgl;
@@ -39,6 +42,7 @@ $emailUserColumn=(int)$db->query("SELECT COUNT(*) FROM information_schema.COLUMN
  SUM(CASE WHEN YEARWEEK(ag.tanggal_jatuh_tempo,1)=YEARWEEK(CURDATE(),1) THEN 1 ELSE 0 END) tagihan_minggu_ini
  FROM pinjaman p JOIN anggota a ON a.id=p.anggota_id JOIN users u ON u.id=a.user_id JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id JOIN angsuran ag ON ag.pinjaman_id=p.id LEFT JOIN kelompok_angsuran k ON k.id=p.kelompok_angsuran_id
  WHERE p.status IN ('aktif','macet') GROUP BY p.id ORDER BY a.nama_lengkap")->fetchAll(PDO::FETCH_ASSOC);
+$fotoNasabahMap=fotoNasabahAnggotaMap($db,array_column($pinjamanKelompok,'anggota_id'));
 $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_kelamin,a.telepon,p.kode_pinjaman,p.frekuensi,p.tanggal_pencairan,pp.hari_angsuran,kl.nama kelompok_lama,kb.nama kelompok_baru, (SELECT CASE WHEN COUNT(*)=0 THEN 'tidak_ada' WHEN SUM(CASE WHEN x.tanggal_jatuh_tempo<=CURDATE() AND x.status<>'lunas' AND x.jumlah_terbayar<x.jumlah_angsuran-0.005 THEN 1 ELSE 0 END)>0 THEN 'belum_bayar' ELSE 'sudah_bayar' END FROM angsuran x WHERE x.pinjaman_id=p.id AND YEARWEEK(x.tanggal_jatuh_tempo,1)=YEARWEEK(CURDATE(),1)) status_minggu_ini FROM pengajuan_mutasi_angsuran m JOIN anggota a ON a.id=m.anggota_id JOIN pinjaman p ON p.id=m.pinjaman_id JOIN pengajuan_pinjaman pp ON pp.id=p.pengajuan_id LEFT JOIN kelompok_angsuran kl ON kl.id=m.kelompok_lama_id LEFT JOIN kelompok_angsuran kb ON kb.id=m.kelompok_baru_id ORDER BY m.id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mutasi Kelompok dan Hari Angsuran</title><?php $uiAssetPrefix='../';include __DIR__.'/../includes/layout/assets.php';?></head><body><?php include __DIR__.'/../includes/layout/shell_start.php';?><div class="ui-tx-page ui-mutasi-page"><header class="ui-dash-header"><div class="ui-dash-header-icon ui-tx-icon-angsuran" aria-hidden="true"><i class="ti ti-calendar-cog"></i></div><div class="ui-dash-header-copy"><p class="ui-dash-eyebrow mb-0">Pinjaman</p><h1 class="ui-dash-title">Mutasi Kelompok dan Hari Angsuran</h1><p class="ui-dash-meta mb-0">Ajukan perubahan hari angsuran atau kelompok dan pantau keputusan Admin.</p></div></header><?php ui_flash();?>
@@ -61,6 +65,7 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
                     data-gender="<?=htmlspecialchars($p['jenis_kelamin']??'',ENT_QUOTES,'UTF-8')?>"
                     data-tempat-lahir="<?=htmlspecialchars($p['tempat_lahir']??'',ENT_QUOTES,'UTF-8')?>"
                     data-tanggal-lahir="<?=htmlspecialchars(!empty($p['tanggal_lahir'])?formatTanggalUi($p['tanggal_lahir']):'',ENT_QUOTES,'UTF-8')?>"
+                    data-foto="<?=htmlspecialchars(!empty($fotoNasabahMap[(int)$p['anggota_id']])&&fotoFileAda($fotoNasabahMap[(int)$p['anggota_id']])?urlFoto($fotoNasabahMap[(int)$p['anggota_id']]):'',ENT_QUOTES,'UTF-8')?>"
                     data-email="<?=htmlspecialchars($p['email']??'',ENT_QUOTES,'UTF-8')?>"
                     data-username="<?=htmlspecialchars($p['username']??'',ENT_QUOTES,'UTF-8')?>"
                     data-alamat="<?=htmlspecialchars($p['alamat']??'',ENT_QUOTES,'UTF-8')?>"
@@ -104,22 +109,23 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
-            <div class="modal-body p-3 p-md-4">
-                <section class="ui-agt-profile-hero ui-mutasi-profile mb-4" aria-label="Identitas nasabah">
-                    <div class="ui-agt-profile-avatar" id="detailInisial">?</div>
-                    <div class="min-w-0"><p class="ui-agt-profile-eyebrow mb-1">Profil anggota</p><h3 class="ui-agt-profile-name" id="detailNama">—</h3><div class="ui-agt-profile-chips"><span class="ui-agt-profile-chip" id="detailKodeAnggota">—</span><span class="ui-agt-profile-chip" id="detailStatusAnggota">—</span></div></div>
-                </section>
-                <section class="mb-4">
+            <div class="modal-body ui-mutasi-detail-body p-3 p-md-4">
+                <div class="ui-mutasi-information-layout"><aside class="ui-mutasi-sidebar"><section class="ui-mutasi-profile-hero" aria-label="Identitas nasabah">
+                    <div class="ui-mutasi-identity"><span class="ui-mutasi-avatar" id="detailAvatar"><span id="detailInisial">?</span></span><div class="min-w-0"><p class="ui-mutasi-eyebrow mb-1">Profil anggota</p><h3 class="ui-mutasi-name" id="detailNama">—</h3><div class="ui-mutasi-chips"><span id="detailKodeAnggota">—</span><span id="detailStatusAnggota">—</span></div></div></div>
+                    <div class="ui-mutasi-identity-meta"><div><span>No. HP</span><strong id="detailHeroTelepon">—</strong></div><div><span>Bergabung sejak pencairan</span><strong id="detailHeroCair">—</strong></div></div>
+                </section><nav class="ui-mutasi-information-nav" aria-label="Bagian informasi"><span><i class="ti ti-id" aria-hidden="true"></i>Informasi pribadi</span><span><i class="ti ti-calendar-dollar" aria-hidden="true"></i>Informasi angsuran</span></nav></aside><div class="ui-mutasi-information-content">
+                <section class="ui-mutasi-information-section">
                     <div class="ui-dash-sec"><h3 class="ui-dash-sec-title"><i class="ti ti-id" aria-hidden="true"></i>Informasi pribadi</h3></div>
                     <dl class="ui-agt-dl ui-mutasi-personal-grid mb-0">
-                        <?php foreach([['tempatTanggalLahir','Tempat / tanggal lahir'],['gender','Jenis kelamin'],['pekerjaan','Pekerjaan'],['telepon','Telepon'],['email','Email'],['username','Username'],['alamat','Alamat']] as [$id,$label]): ?>
+                        <?php foreach([['tempatTanggalLahir','Tempat lahir'],['pekerjaan','Pekerjaan'],['gender','Jenis kelamin'],['username','Username'],['alamat','Alamat']] as [$id,$label]): ?>
                         <div class="<?= $id==='alamat'?'is-full':'' ?>"><dt><?=htmlspecialchars($label)?></dt><dd id="detail<?=ucfirst($id)?>">—</dd></div>
                         <?php endforeach; ?>
                     </dl>
                 </section>
-                <section class="mb-4">
+                <section class="ui-mutasi-information-section">
                     <div class="ui-dash-sec"><h3 class="ui-dash-sec-title"><i class="ti ti-calendar-dollar" aria-hidden="true"></i>Informasi angsuran</h3></div>
                     <div class="ui-agt-modal-kpis ui-mutasi-loan-grid">
+
                         <div><span>Pinjaman</span><strong id="detailKodePinjaman">—</strong></div>
                         <div><span>Tanggal pencairan</span><strong id="detailTanggalCair">—</strong></div>
                         <div><span>Hari angsuran saat ini</span><strong id="detailHariAngsuran">—</strong></div>
@@ -128,9 +134,10 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
                         <div><span>Angsuran minggu ini</span><strong id="statusAngsuranMingguIni">—</strong></div>
                     </div>
                 </section>
+                </div></div>
                 <div class="ui-mutasi-eligibility is-neutral" id="alertKelayakanPindahHari" role="status" aria-live="polite"><span class="ui-mutasi-eligibility-icon"><i class="ti ti-info-circle" aria-hidden="true"></i></span><div><strong>Pilih pinjaman</strong><p class="mb-0">Status pembayaran dan kelayakan pengajuan akan ditampilkan di sini.</p></div></div>
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Tutup</button><button type="button" class="btn btn-primary" id="lanjutAjukanHari" data-bs-dismiss="modal" hidden><i class="ti ti-arrow-right me-1" aria-hidden="true"></i>Lanjut ke pengajuan</button></div>
+            <div class="modal-footer ui-mutasi-detail-footer"><span class="ui-mutasi-footer-hint"><i class="ti ti-lock-check" aria-hidden="true"></i>Pengajuan diteruskan ke Admin untuk ditinjau.</span><div class="ui-mutasi-footer-actions"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Tutup</button><button type="button" class="btn btn-success" id="lanjutAjukanHari" data-bs-dismiss="modal" hidden><i class="ti ti-arrow-right me-1" aria-hidden="true"></i>Lanjut ke pengajuan</button></div></div>
         </div>
     </div>
 </div>
@@ -161,13 +168,14 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
                         <div class="ui-mutasi-status-cell">
                             <span class="badge <?=$statusClass?>"><?=htmlspecialchars(ucfirst($r['status']))?></span>
                             <?php if($r['status']==='menunggu'&&isAdmin()): ?>
-                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalKeputusanMutasi"
+                            <button type="button" class="btn btn-sm btn-outline-primary ui-mutasi-review"
                                 data-id="<?=(int)$r['id']?>"
                                 data-nama="<?=htmlspecialchars($r['nama_lengkap'],ENT_QUOTES,'UTF-8')?>"
                                 data-kode-anggota="<?=htmlspecialchars($r['kode_anggota']??'',ENT_QUOTES,'UTF-8')?>"
                                 data-pinjaman="<?=htmlspecialchars($r['kode_pinjaman'],ENT_QUOTES,'UTF-8')?>"
                                 data-jenis="<?=htmlspecialchars($jenisLabel,ENT_QUOTES,'UTF-8')?>"
                                 data-perubahan="<?=htmlspecialchars($perubahan,ENT_QUOTES,'UTF-8')?>"
+                                data-angsuran-sebelumnya="<?=htmlspecialchars($r['jenis']==='hari'?labelHariAngsuran($r['hari_lama']):'Tidak berlaku untuk pindah kelompok',ENT_QUOTES,'UTF-8')?>"
                                 data-alasan="<?=htmlspecialchars($r['alasan'],ENT_QUOTES,'UTF-8')?>"
                                 data-diajukan="<?=htmlspecialchars(formatTanggalUi($r['diajukan_pada'],true),ENT_QUOTES,'UTF-8')?>">
                                 <i class="ti ti-gavel me-1" aria-hidden="true"></i>Tinjau
@@ -193,29 +201,36 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
             <div class="modal-header">
                 <div class="d-flex align-items-center gap-3 min-w-0">
                     <span class="ui-mutasi-modal-icon"><i class="ti ti-gavel" aria-hidden="true"></i></span>
-                    <div class="min-w-0"><p class="ui-dash-eyebrow mb-1">Tinjau permohonan</p><h2 class="modal-title h5 mb-0" id="modalKeputusanMutasiTitle">Keputusan mutasi angsuran</h2></div>
+                    <div class="min-w-0"><p class="ui-dash-eyebrow mb-1">TINJAU PERMOHONAN</p><h2 class="modal-title h5 mb-0" id="modalKeputusanMutasiTitle">Keputusan mutasi angsuran</h2><p class="ui-mutasi-decision-subtitle mb-0">Periksa detail dan perubahan sebelum memberikan keputusan.</p></div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <form method="post">
                 <?=layananToken()?>
                 <input type="hidden" name="id" id="keputusanMutasiId">
-                <div class="modal-body">
-                    <dl class="ui-agt-dl ui-mutasi-decision-details mb-4">
+                <div class="modal-body ui-mutasi-decision-body">
+                    <section class="ui-mutasi-decision-section" aria-label="Ringkasan permohonan">
+                    <div class="ui-mutasi-decision-section-title"><i class="ti ti-file-description" aria-hidden="true"></i><span>Ringkasan permohonan</span></div>
+                    <dl class="ui-agt-dl ui-mutasi-decision-details mb-0">
                         <div><dt>Anggota</dt><dd id="keputusanMutasiAnggota">—</dd></div>
                         <div><dt>Pinjaman</dt><dd id="keputusanMutasiPinjaman">—</dd></div>
                         <div><dt>Jenis</dt><dd id="keputusanMutasiJenis">—</dd></div>
                         <div><dt>Perubahan</dt><dd id="keputusanMutasiPerubahan">—</dd></div>
+                        <div class="ui-mutasi-review-previous"><dt>Angsuran sebelumnya</dt><dd id="keputusanMutasiSebelumnya">—</dd></div>
                         <div class="is-full"><dt>Alasan pengajuan</dt><dd id="keputusanMutasiAlasan">—</dd></div>
                         <div class="is-full"><dt>Diajukan</dt><dd id="keputusanMutasiTanggal">—</dd></div>
                     </dl>
-                    <label class="form-label" for="catatanKeputusanMutasi">Catatan Admin <span class="text-muted fw-normal">(opsional)</span></label>
-                    <textarea name="catatan" id="catatanKeputusanMutasi" class="form-control" rows="3" maxlength="2000" placeholder="Tambahkan catatan keputusan bila diperlukan"></textarea>
+                    </section>
+                    <section class="ui-mutasi-decision-section ui-mutasi-decision-note">
+                        <label class="ui-mutasi-decision-section-title" for="catatanKeputusanMutasi"><i class="ti ti-message-circle" aria-hidden="true"></i><span>Catatan Admin <small>(opsional)</small></span></label>
+                        <textarea name="catatan" id="catatanKeputusanMutasi" class="form-control" rows="3" maxlength="2000" placeholder="Tambahkan catatan untuk pemohon bila diperlukan"></textarea>
+                    </section>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-outline-danger" name="tolak" value="1"><i class="ti ti-x me-1" aria-hidden="true"></i>Tolak</button>
-                    <button type="submit" class="btn btn-success" name="setujui" value="1"><i class="ti ti-check me-1" aria-hidden="true"></i>Setujui</button>
+                <div class="modal-footer ui-mutasi-decision-footer">
+                    <span class="ui-mutasi-decision-hint"><i class="ti ti-shield-check" aria-hidden="true"></i>Keputusan akan langsung dicatat pada riwayat mutasi.</span>
+                    <div class="ui-mutasi-decision-actions"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-danger" name="tolak" value="1"><i class="ti ti-x me-1" aria-hidden="true"></i>Tolak permohonan</button>
+                    <button type="submit" class="btn btn-success" name="setujui" value="1"><i class="ti ti-check me-1" aria-hidden="true"></i>Setujui permohonan</button></div>
                 </div>
             </form>
         </div>
@@ -225,6 +240,7 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
 document.addEventListener('DOMContentLoaded',function(){
     var modal=document.getElementById('modalKeputusanMutasi');
     if(!modal)return;
+    document.querySelectorAll('.ui-mutasi-review').forEach(function(button){button.addEventListener('click',function(event){event.preventDefault();if(window.bootstrap&&bootstrap.Modal)bootstrap.Modal.getOrCreateInstance(modal).show(button);});});
     modal.addEventListener('show.bs.modal',function(event){
         var button=event.relatedTarget;
         if(!button)return;
@@ -234,6 +250,7 @@ document.addEventListener('DOMContentLoaded',function(){
         document.getElementById('keputusanMutasiPinjaman').textContent=data.pinjaman||'—';
         document.getElementById('keputusanMutasiJenis').textContent=data.jenis||'—';
         document.getElementById('keputusanMutasiPerubahan').textContent=data.perubahan||'—';
+        document.getElementById('keputusanMutasiSebelumnya').textContent=data.angsuranSebelumnya||'—';
         document.getElementById('keputusanMutasiAlasan').textContent=data.alasan||'—';
         document.getElementById('keputusanMutasiTanggal').textContent=data.diajukan||'—';
         document.getElementById('catatanKeputusanMutasi').value='';
@@ -269,10 +286,10 @@ document.addEventListener('DOMContentLoaded', function(){
     var name=d.nama||'—';
     text('detailNama',name);text('detailKodeAnggota',d.kodeAnggota);text('detailStatusAnggota',d.statusAnggota);
     text('detailInisial',name.trim().split(/\s+/).slice(0,2).map(function(x){return x.charAt(0);}).join('').toUpperCase());
-    var birth=[d.tempatLahir,d.tanggalLahir].filter(Boolean).join(' / ');
-    text('detailTempatTanggalLahir',birth);text('detailGender',d.gender==='L'?'Laki-laki':(d.gender==='P'?'Perempuan':d.gender));
-    text('detailPekerjaan',d.pekerjaan);text('detailTelepon',d.telepon);text('detailEmail',d.email);text('detailUsername',d.username);text('detailAlamat',d.alamat);
-    text('detailKodePinjaman',d.kodePinjaman);text('detailTanggalCair',d.cair);text('detailHariAngsuran',d.hari);text('detailFrekuensi',d.frekuensi);
+    text('detailTempatTanggalLahir',d.tempatLahir);text('detailGender',d.gender==='L'?'Laki-laki':(d.gender==='P'?'Perempuan':d.gender));
+    text('detailPekerjaan',d.pekerjaan);text('detailUsername',d.username);text('detailAlamat',d.alamat);
+    text('detailHeroTelepon',d.telepon);text('detailHeroCair',d.cair);text('detailKodePinjaman',d.kodePinjaman);text('detailTanggalCair',d.cair);text('detailHariAngsuran',d.hari);text('detailFrekuensi',d.frekuensi);
+    var avatar=document.getElementById('detailAvatar');if(avatar){avatar.textContent='';if(d.foto){var img=document.createElement('img');img.src=d.foto;img.alt='';img.onerror=function(){avatar.textContent=(name.trim().split(/\s+/).slice(0,2).map(function(x){return x.charAt(0);}).join('').toUpperCase())||'?';};avatar.appendChild(img);}else avatar.textContent=(name.trim().split(/\s+/).slice(0,2).map(function(x){return x.charAt(0);}).join('').toUpperCase())||'?';}
     var todayDue=Number(d.tagihanHari)||0,todayUnpaid=Number(d.belumHari)||0,weekDue=Number(d.tagihanMinggu)||0,weekUnpaid=Number(d.minggu)||0,overdue=Number(d.tunggakan)||0;
     text('statusJatuhTempoHariIni',todayDue===0?'Tidak ada tagihan jatuh tempo hari ini':(todayUnpaid>0?todayUnpaid+' tagihan belum lunas':'Sudah dibayar'));
     text('statusAngsuranMingguIni',weekDue===0?'Tidak ada tagihan minggu ini':(weekUnpaid>0?weekUnpaid+' tagihan belum lunas':'Semua tagihan minggu ini sudah dibayar'));

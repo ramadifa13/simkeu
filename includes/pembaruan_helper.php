@@ -110,6 +110,30 @@ function ajukanMutasiKelompokAngsuran(PDO $db, int $anggotaId, int $pinjamanId, 
     return (int)$db->lastInsertId();
 }
 
+function putuskanMutasiKelompokOlehAdmin(PDO $db, int $permohonanId, int $adminId, bool $setuju, string $catatan = ''): ?string
+{
+    if (!function_exists('isAdmin') || !isAdmin()) throw new RuntimeException('Hanya Admin yang dapat memutuskan permohonan.');
+    if (!$db->inTransaction()) throw new LogicException('Keputusan harus disimpan dalam transaksi.');
+    $q=$db->prepare("SELECT m.*,p.status pinjaman_status,p.kelompok_angsuran_id FROM pengajuan_mutasi_angsuran m JOIN pinjaman p ON p.id=m.pinjaman_id WHERE m.id=? AND m.jenis='kelompok' AND m.status='menunggu' FOR UPDATE");
+    $q->execute([$permohonanId]);$m=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$m)throw new RuntimeException('Permohonan pindah kelompok tidak ditemukan atau sudah diputuskan.');
+    $tanggalEfektif=null;
+    if($setuju){
+        if(!in_array($m['pinjaman_status'],['aktif','macet'],true))throw new RuntimeException('Pinjaman sudah tidak aktif.');
+        $due=$db->prepare("SELECT COUNT(*) FROM angsuran WHERE pinjaman_id=? AND tanggal_jatuh_tempo<=CURDATE() AND status<>'lunas' AND jumlah_terbayar<jumlah_angsuran-0.005");
+        $due->execute([$m['pinjaman_id']]);
+        if((int)$due->fetchColumn())throw new RuntimeException('Keputusan ditunda: masih ada angsuran jatuh tempo yang belum lunas.');
+        $group=$db->prepare("SELECT id FROM kelompok_angsuran WHERE id=? AND status='aktif'");$group->execute([(int)$m['kelompok_baru_id']]);
+        if(!$group->fetchColumn())throw new RuntimeException('Kelompok tujuan sudah tidak aktif atau tidak ditemukan.');
+        $db->prepare('UPDATE pinjaman SET kelompok_angsuran_id=? WHERE id=?')->execute([(int)$m['kelompok_baru_id'],(int)$m['pinjaman_id']]);
+        $tanggalEfektif=date('Y-m-d');
+    }
+    $status=$setuju?'disetujui':'ditolak';$catatan=trim($catatan);
+    $db->prepare('UPDATE pengajuan_mutasi_angsuran SET status=?,diputuskan_oleh=?,catatan_admin=?,tanggal_efektif=?,diputuskan_pada=NOW() WHERE id=? AND status=\'menunggu\'')->execute([$status,$adminId,$catatan?:null,$tanggalEfektif,$permohonanId]);
+    layananAudit($db,(int)$m['pinjaman_id'],'mutasi_kelompok_'.$status,'Kelompok '.($m['kelompok_lama_id']?:'tanpa kelompok').' ke '.$m['kelompok_baru_id'].($tanggalEfektif?' efektif '.$tanggalEfektif:'').($catatan?' · '.$catatan:''));
+    return $tanggalEfektif;
+}
+
 function putuskanMutasiHariAngsuran(PDO $db, int $permohonanId, int $adminId, bool $setuju, string $catatan = ''): ?string
 {
     if (!function_exists('isAdmin') || !isAdmin()) throw new RuntimeException('Hanya Admin yang dapat memutuskan permohonan.');
