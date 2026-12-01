@@ -376,7 +376,6 @@ $nomorAngsuran = $ajukanTransfer ? (int) ($angsuranBayar['angsuran_ke'] ?? 0) : 
     </section>
 </main>
 <?php include __DIR__ . '/../includes/layout/shell_end.php'; ?>
-<div class="modal fade" id="payStatusInfoModal" tabindex="-1" aria-labelledby="payStatusInfoTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 shadow"><div class="modal-header"><h2 class="modal-title fs-5" id="payStatusInfoTitle">Keterangan status</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body" id="payStatusInfoMessage"></div><div class="modal-footer"><button type="button" class="btn btn-success" data-bs-dismiss="modal">Mengerti</button></div></div></div></div>
 <script>
 const fallbackCopyText = (text) => {
     const textarea = document.createElement('textarea');
@@ -401,9 +400,23 @@ document.getElementById('salinNominal')?.addEventListener('click', async (event)
     window.setTimeout(() => { button.innerHTML = original; }, 1800);
 });
 document.querySelectorAll('.js-pay-status-info').forEach((button) => button.addEventListener('click', () => {
-    document.getElementById('payStatusInfoTitle').textContent = button.dataset.title || 'Keterangan status';
-    document.getElementById('payStatusInfoMessage').textContent = button.dataset.message || '';
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('payStatusInfoModal')).show();
+    const existing = bootstrap.Popover.getInstance(button);
+    document.querySelectorAll('.js-pay-status-info').forEach((otherButton) => {
+        if (otherButton !== button) bootstrap.Popover.getInstance(otherButton)?.hide();
+    });
+    if (existing) {
+        existing.toggle();
+        return;
+    }
+    bootstrap.Popover.getOrCreateInstance(button, {
+        title: button.dataset.title || 'Keterangan status',
+        content: button.dataset.message || '',
+        trigger: 'click',
+        placement: 'auto',
+        container: 'body',
+        html: false,
+        sanitize: true
+    }).show();
 }));
 document.querySelectorAll('.pay-copy').forEach((button) => button.addEventListener('click', async () => {
     const original = button.textContent;
