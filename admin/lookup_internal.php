@@ -10,6 +10,13 @@ if (!isAdmin() && !isTeller()) {
 require_once __DIR__ . '/../includes/pembaruan_helper.php';
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
+$profilKoperasiLookup = ['nama' => APP_NAME];
+try {
+    $profilKoperasiLookup = $db->query('SELECT nama FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: $profilKoperasiLookup;
+} catch (Throwable $e) {
+    error_log('Gagal membaca profil koperasi untuk pencocokan identitas: ' . $e->getMessage());
+}
+
 $pesan = '';
 $hasil = [];
 $queryCari = '';
@@ -44,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($isNik) {
             $q = $db->prepare("SELECT a.id,a.kode_anggota,a.nama_lengkap,a.status,a.ktp,a.tempat_lahir,a.tanggal_lahir,a.pekerjaan,a.jenis_kelamin,a.telepon,a.alamat,a.tanggal_daftar
                 FROM anggota a
-                WHERE REPLACE(REPLACE(REPLACE(a.ktp,' ',''),'-',''),'.','') = ?
+                WHERE REGEXP_REPLACE(COALESCE(a.ktp,''),'[^0-9]','') = ?
                 ORDER BY a.id DESC LIMIT 15");
             $q->execute([$digitCari]);
         } else {
@@ -135,7 +142,7 @@ $labelStatus = static function (string $status): string {
     <header class="ui-lookup-hero">
         <div class="ui-lookup-brand-icon"><i class="ti ti-id-badge-2" aria-hidden="true"></i></div>
         <div>
-            <p class="ui-lookup-eyebrow">Koperasi Modal Prima Sejahtera</p>
+            <p class="ui-lookup-eyebrow"><?= htmlspecialchars($profilKoperasiLookup['nama'] ?? APP_NAME, ENT_QUOTES, 'UTF-8') ?></p>
             <h1>Sistem Cek Nasabah</h1>
             <p class="ui-lookup-subtitle">Pencocokan identitas dan status pinjaman dari data internal koperasi.</p>
         </div>
