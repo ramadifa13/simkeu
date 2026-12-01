@@ -20,6 +20,9 @@ require_can_page(basename(str_replace('\\', '/', $_SERVER['SCRIPT_FILENAME'] ?? 
 $angsuranMode = $angsuranMode ?? 'list';
 $page_title = $angsuranMode === 'rescheduling' ? 'Angsuran Rescheduling' : 'Pembayaran Angsuran';
 $routeAngsuran = $angsuranMode === 'rescheduling' ? 'angsuran_rescheduling.php' : 'angsuran.php';
+$routeKembaliDetail = $angsuranMode === 'detail' && ($_GET['mode'] ?? '') === 'rescheduling'
+    ? 'angsuran_rescheduling.php'
+    : 'angsuran.php';
 if ($angsuranMode === 'list' && isset($_GET['pinjaman_id']) && (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST')) {
     $qs = $_GET;
     header('Location: detail_angsuran.php?' . http_build_query($qs));
@@ -445,16 +448,6 @@ if ($_POST) {
     }
 }
 
-// Debug: Cek data di database
-$query_debug_pinjaman = "SELECT p.*, a.nama_lengkap, a.kode_anggota, jp.nama_jenis
-                         FROM pinjaman p
-                         JOIN anggota a ON p.anggota_id = a.id
-                         JOIN jenis_pinjaman jp ON p.jenis_pinjaman_id = jp.id
-                         ORDER BY p.tanggal_pencairan DESC";
-$stmt_debug = $db->prepare($query_debug_pinjaman);
-$stmt_debug->execute();
-$all_pinjaman = $stmt_debug->fetchAll(PDO::FETCH_ASSOC);
-
 // Hari filter harus mengikuti jadwal jatuh tempo nyata. Ini juga membuat pinjaman lama
 // yang belum mempunyai pengajuan_pinjaman.hari_angsuran tetap muncul pada hari yang benar.
 $fallback_hari = kolomAda($db, 'pengajuan_pinjaman', 'hari_angsuran')
@@ -470,7 +463,9 @@ $kolom_hari = "COALESCE(
     ) AS hari_angsuran,";
 $kolom_tanggal_belum = "(SELECT GROUP_CONCAT(DISTINCT DATE(ah3.tanggal_jatuh_tempo) ORDER BY ah3.tanggal_jatuh_tempo)
                            FROM angsuran ah3 WHERE ah3.pinjaman_id = p.id AND ah3.status <> 'lunas') AS tanggal_angsuran_belum,";
-$filterJenisPinjaman = $angsuranMode === 'rescheduling' ? ' AND p.is_rescheduling=1' : ' AND COALESCE(p.is_rescheduling,0)=0';
+$filterJenisPinjaman = $angsuranMode === 'rescheduling'
+    ? " AND (COALESCE(p.is_rescheduling,0)=1 OR EXISTS (SELECT 1 FROM audit_rescheduling ar WHERE ar.pinjaman_baru_id=p.id))"
+    : " AND COALESCE(p.is_rescheduling,0)=0 AND NOT EXISTS (SELECT 1 FROM audit_rescheduling ar WHERE ar.pinjaman_baru_id=p.id)";
 $query_pinjaman = "SELECT p.*, a.nama_lengkap, a.kode_anggota, a.ktp, jp.nama_jenis, jp.memerlukan_jaminan, $kolom_hari $kolom_tanggal_belum
                           (SELECT COUNT(*) FROM angsuran WHERE pinjaman_id = p.id) as total_angsuran,
                           (SELECT COUNT(*) FROM angsuran WHERE pinjaman_id = p.id AND status = 'lunas') as angsuran_lunas
@@ -479,7 +474,7 @@ $query_pinjaman = "SELECT p.*, a.nama_lengkap, a.kode_anggota, a.ktp, jp.nama_je
                    JOIN jenis_pinjaman jp ON p.jenis_pinjaman_id = jp.id
                    WHERE p.status IN ('aktif', 'macet') $filterJenisPinjaman
                    AND EXISTS (SELECT 1 FROM angsuran ax WHERE ax.pinjaman_id = p.id AND ax.status <> 'lunas')
-                   ORDER BY p.tanggal_pencairan DESC";
+                   ORDER BY p.tanggal_pencairan DESC, p.id DESC";
 
 $stmt_pinjaman = $db->prepare($query_pinjaman);
 $stmt_pinjaman->execute();
@@ -725,12 +720,12 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                     <div class="ui-dash-header-icon ui-tx-icon-angsuran" aria-hidden="true"><i class="ti ti-calendar-check"></i></div>
                     <div class="ui-dash-header-copy">
                         <p class="ui-dash-eyebrow mb-0">Pinjaman</p>
-                        <h1 class="ui-dash-title"><?php echo ($angsuranMode ?? 'list') === 'detail' ? 'Detail Angsuran' : 'Pembayaran Angsuran'; ?></h1>
-                        <p class="ui-dash-meta mb-0"><?php echo ($angsuranMode ?? 'list') === 'detail' ? 'Jadwal cicilan &amp; proses pembayaran' : 'Terima angsuran dan proses daftar pembayaran'; ?></p>
+                        <h1 class="ui-dash-title"><?php echo ($angsuranMode ?? 'list') === 'detail' ? 'Detail Angsuran' : (($angsuranMode ?? 'list') === 'rescheduling' ? 'Angsuran Rescheduling' : 'Pembayaran Angsuran'); ?></h1>
+                        <p class="ui-dash-meta mb-0"><?php echo ($angsuranMode ?? 'list') === 'detail' ? 'Jadwal cicilan &amp; proses pembayaran' : (($angsuranMode ?? 'list') === 'rescheduling' ? 'Daftar pinjaman hasil rescheduling yang masih memiliki angsuran berjalan' : 'Terima angsuran dan proses daftar pembayaran'); ?></p>
                     </div>
                     <div class="ui-dash-header-actions">
                         <?php if (($angsuranMode ?? 'list') === 'detail'): ?>
-                        <a href="angsuran.php<?php echo $qs_filter ? '?' . ltrim($qs_filter, '&') : ''; ?>" class="btn ui-tx-btn-angsuran-ghost">
+                        <a href="<?php echo htmlspecialchars($routeKembaliDetail, ENT_QUOTES, 'UTF-8'); ?><?php echo $qs_filter ? '?' . ltrim($qs_filter, '&') : ''; ?>" class="btn ui-tx-btn-angsuran-ghost">
                             <i class="ti ti-arrow-left me-1" aria-hidden="true"></i>
                             <span class="d-none d-sm-inline">Daftar pinjaman</span><span class="d-sm-none">Kembali</span>
                         </a>
@@ -888,8 +883,8 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                         <?php if (empty($pinjaman_list)): ?>
                         <div class="ui-ag-empty">
                             <i class="ti ti-folder-off" aria-hidden="true"></i>
-                            <strong>Tidak ada pinjaman</strong>
-                            <p><?php echo $filter_hari ? 'Tidak ada angsuran yang jatuh tempo pada tanggal yang dipilih.' : 'Tidak ada pinjaman yang memiliki angsuran terbuka.'; ?></p>
+                            <strong><?php echo $angsuranMode === 'rescheduling' ? 'Belum ada angsuran rescheduling' : 'Tidak ada pinjaman'; ?></strong>
+                            <p><?php echo $filter_hari ? 'Tidak ada angsuran yang jatuh tempo pada tanggal yang dipilih.' : ($angsuranMode === 'rescheduling' ? 'Pinjaman hasil rescheduling akan tampil di sini selama masih memiliki angsuran yang belum lunas.' : 'Tidak ada pinjaman yang memiliki angsuran terbuka.'); ?></p>
                         </div>
                         <?php else: ?>
                         <div class="ui-loan-list ui-ag-loan-list">
@@ -906,7 +901,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                 $inisialAvatar = $inisial !== '' ? $inisial : '?';
                             ?>
                             <div class="ui-ag-loan tone-<?php echo $statusTone; ?><?php echo $punyaPb ? ' has-alert' : ''; ?>" data-nik="<?php echo layananEscape($pinjaman['ktp']); ?>">
-                                <a href="detail_angsuran.php?pinjaman_id=<?php echo $pinjaman['id'] . $qs_filter; ?>" class="ui-ag-loan-link">
+                                <a href="detail_angsuran.php?pinjaman_id=<?php echo $pinjaman['id'] . $qs_filter . ($angsuranMode === 'rescheduling' ? '&amp;mode=rescheduling' : ''); ?>" class="ui-ag-loan-link">
                                     <div class="ui-ag-loan-avatar<?php echo $fotoNasabah !== '' ? ' has-photo' : ''; ?>" aria-hidden="true">
                                         <?php if ($fotoNasabah !== ''): ?>
                                             <img src="<?php echo htmlspecialchars(urlFoto($fotoNasabah)); ?>" alt="" loading="lazy" onerror="var avatar=this.parentElement; this.remove(); avatar.classList.remove('has-photo'); avatar.textContent=<?php echo htmlspecialchars(json_encode($inisialAvatar, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>;">

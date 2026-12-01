@@ -87,7 +87,7 @@ foreach ($pinjaman_list as $pinjaman_row) {
     }
 }
 
-$query_angsuran = "SELECT a.*, p.kode_pinjaman, p.jumlah_pinjaman, jp.nama_jenis AS jenis_pinjaman,
+$query_angsuran = "SELECT a.*, p.kode_pinjaman, p.jumlah_pinjaman, p.status AS status_pinjaman, jp.nama_jenis AS jenis_pinjaman,
                           jp.memerlukan_jaminan,
                           (SELECT b.referensi FROM pembayaran_angsuran_alokasi pa JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id WHERE pa.angsuran_id=a.id AND b.status='diterima' AND b.metode='transfer' ORDER BY b.diverifikasi_pada DESC LIMIT 1) AS referensi_transfer
                    FROM angsuran a
@@ -196,7 +196,11 @@ $renderAngsuranTable = static function (array $rows, string $emptyMsg): void {
         echo '<td class="text-end">' . formatRupiah($a['bunga']) . '</td>';
         echo '<td class="text-end text-danger">' . formatRupiah($a['denda']) . '</td>';
         echo '<td class="text-end fw-semibold">' . formatRupiah($a['jumlah_angsuran']) . '</td>';
-        echo '<td>' . (!empty($a['tanggal_bayar']) ? htmlspecialchars(formatTanggalUi($a['tanggal_bayar'])) : '—') . '</td>';
+        if (($a['status'] ?? '') !== 'lunas' && in_array(($a['status_pinjaman'] ?? ''), ['aktif', 'macet'], true)) {
+            echo '<td><a class="btn btn-sm btn-outline-success" href="transfer_angsuran.php?pinjaman_id=' . (int) $a['pinjaman_id'] . '&amp;angsuran_id=' . (int) $a['id'] . '" title="Bayar angsuran via transfer" aria-label="Bayar angsuran ke-' . (int) $a['angsuran_ke'] . ' via transfer"><i class="ti ti-building-bank" aria-hidden="true"></i><span class="visually-hidden">Bayar via transfer</span></a></td>';
+        } else {
+            echo '<td>' . (!empty($a['tanggal_bayar']) ? htmlspecialchars(formatTanggalUi($a['tanggal_bayar'])) : '—') . '</td>';
+        }
         $statusLabel=ucfirst(str_replace('_',' ',(string)$a['status']));if(($a['status']??'')==='lunas'&&!empty($a['referensi_transfer'])){$kanal=trim(explode('|',(string)$a['referensi_transfer'],2)[0]);$statusLabel='Lunas via '.($kanal?:'Transfer');}
         echo '<td data-filter="' . htmlspecialchars((string) $a['status']) . '"><span class="badge bg-' . $kelas . '">' . htmlspecialchars($statusLabel) . '</span></td>';
         echo '</tr>';

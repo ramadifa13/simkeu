@@ -4,9 +4,10 @@ if(!isAdmin()){http_response_code(403);exit('Khusus Admin.');}
 require_once __DIR__.'/pembaruan_helper.php';
 $db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 if($_SERVER['REQUEST_METHOD']==='POST'){
-    try{layananValidasiToken();$db->beginTransaction();$newId=prosesReschedulingPinjaman($db,(int)($_POST['pinjaman_id']??0),(int)$_SESSION['user_id'],(string)($_POST['alasan']??''));$db->commit();$_SESSION['success']='Rescheduling berhasil. Jadwal baru: '.$newId.'.';}
+    $berhasil=false;
+    try{layananValidasiToken();$db->beginTransaction();$newId=prosesReschedulingPinjaman($db,(int)($_POST['pinjaman_id']??0),(int)$_SESSION['user_id'],(string)($_POST['alasan']??''));$db->commit();$_SESSION['success']='Rescheduling berhasil. Jadwal baru tersedia di Angsuran Rescheduling.';$berhasil=true;}
     catch(Throwable $e){if($db->inTransaction())$db->rollBack();$_SESSION['error']=$e->getMessage();}
-    header('Location: rescheduling.php');exit;
+    header('Location: '.($berhasil?'angsuran_rescheduling.php':'rescheduling.php'));exit;
 }
 $rows=$db->query("SELECT p.id,p.kode_pinjaman,p.jumlah_pinjaman,p.sisa_pokok,p.tenor,p.bunga,p.frekuensi,a.nama_lengkap,a.kode_anggota FROM pinjaman p JOIN anggota a ON a.id=p.anggota_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE p.status IN ('aktif','macet') AND COALESCE(jp.memerlukan_jaminan,0)=0 AND COALESCE(p.is_rescheduling,0)=0 AND NOT EXISTS (SELECT 1 FROM pinjaman anak WHERE anak.reschedule_parent_id=p.id) ORDER BY p.id DESC")->fetchAll(PDO::FETCH_ASSOC);
 $riwayatRescheduling=$db->query("SELECT asal.id asal_id,asal.kode_pinjaman kode_asal,asal.status status_asal,baru.kode_pinjaman kode_baru,a.nama_lengkap,a.kode_anggota,audit.dibuat_pada FROM audit_rescheduling audit JOIN pinjaman asal ON asal.id=audit.pinjaman_asal_id JOIN pinjaman baru ON baru.id=audit.pinjaman_baru_id JOIN anggota a ON a.id=asal.anggota_id ORDER BY audit.id DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
