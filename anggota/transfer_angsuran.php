@@ -399,7 +399,8 @@ document.getElementById('salinNominal')?.addEventListener('click', async (event)
     button.innerHTML = '<i class="ti ti-check" aria-hidden="true"></i><span>Tersalin</span>';
     window.setTimeout(() => { button.innerHTML = original; }, 1800);
 });
-document.querySelectorAll('.js-pay-status-info').forEach((button) => button.addEventListener('click', () => {
+const payStatusInfoButtons = document.querySelectorAll('.js-pay-status-info');
+payStatusInfoButtons.forEach((button) => button.addEventListener('click', () => {
     const existing = bootstrap.Popover.getInstance(button);
     document.querySelectorAll('.js-pay-status-info').forEach((otherButton) => {
         if (otherButton !== button) bootstrap.Popover.getInstance(otherButton)?.hide();
@@ -411,13 +412,21 @@ document.querySelectorAll('.js-pay-status-info').forEach((button) => button.addE
     bootstrap.Popover.getOrCreateInstance(button, {
         title: button.dataset.title || 'Keterangan status',
         content: button.dataset.message || '',
-        trigger: 'click',
+        trigger: 'manual',
         placement: 'auto',
         container: 'body',
         html: false,
         sanitize: true
     }).show();
 }));
+document.addEventListener('click', (event) => {
+    if (event.target.closest('.js-pay-status-info, .popover')) return;
+    payStatusInfoButtons.forEach((button) => bootstrap.Popover.getInstance(button)?.hide());
+});
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    payStatusInfoButtons.forEach((button) => bootstrap.Popover.getInstance(button)?.hide());
+});
 document.querySelectorAll('.pay-copy').forEach((button) => button.addEventListener('click', async () => {
     const original = button.textContent;
     const bank = document.getElementById('metodeBank');
