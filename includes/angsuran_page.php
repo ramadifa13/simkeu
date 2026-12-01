@@ -464,7 +464,7 @@ $kolom_hari = "COALESCE(
 $kolom_tanggal_belum = "(SELECT GROUP_CONCAT(DISTINCT DATE(ah3.tanggal_jatuh_tempo) ORDER BY ah3.tanggal_jatuh_tempo)
                            FROM angsuran ah3 WHERE ah3.pinjaman_id = p.id AND ah3.status <> 'lunas') AS tanggal_angsuran_belum,";
 $filterJenisPinjaman = $angsuranMode === 'rescheduling'
-    ? " AND (COALESCE(p.is_rescheduling,0)=1 OR EXISTS (SELECT 1 FROM audit_rescheduling ar WHERE ar.pinjaman_baru_id=p.id))"
+    ? " AND (COALESCE(p.is_rescheduling,0)=1 OR p.reschedule_parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM audit_rescheduling ar WHERE ar.pinjaman_baru_id=p.id))"
     : " AND COALESCE(p.is_rescheduling,0)=0 AND NOT EXISTS (SELECT 1 FROM audit_rescheduling ar WHERE ar.pinjaman_baru_id=p.id)";
 $query_pinjaman = "SELECT p.*, a.nama_lengkap, a.kode_anggota, a.ktp, jp.nama_jenis, jp.memerlukan_jaminan, $kolom_hari $kolom_tanggal_belum
                           (SELECT COUNT(*) FROM angsuran WHERE pinjaman_id = p.id) as total_angsuran,
@@ -831,7 +831,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                 ]); ?>
                 </div>
 
-                <?php if (($angsuranMode ?? 'list') === 'list'): ?>
+                <?php if (in_array(($angsuranMode ?? 'list'), ['list', 'rescheduling'], true)): ?>
                 <div class="card mt-3 ui-ag-daftar">
                     <div class="card-header ui-dash-sec">
                         <span class="ui-dash-sec-title"><i class="ti ti-users" aria-hidden="true"></i>Daftar Pinjaman</span>
@@ -971,7 +971,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                     </div>
                 </div>
 
-                <?php if (isset($pager_pinjaman)) ui_pagination($pager_pinjaman, 'angsuran.php'); ?>
+                <?php if (isset($pager_pinjaman)) ui_pagination($pager_pinjaman, $routeAngsuran); ?>
 
                 <?php else: /* detail */ ?>
                 <span id="daftar-angsuran"></span>

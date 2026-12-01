@@ -492,7 +492,9 @@ function prosesReschedulingPinjaman(PDO $db, int $pinjamanId, int $adminId, stri
     $tenorBaru = max(1, (int)$p['tenor'] * 2);
     $hitung = hitungPinjaman($pokok, $pokok > 0 ? $profitBaru / $pokok * 100 : 0, $tenorBaru, $p['frekuensi'], 'flat');
     $jumlahCicilan = (int)$hitung['jumlah_cicilan'];
-    $tglPertama = new DateTimeImmutable($tanggalAksi);
+    // Kontrak hasil rescheduling mulai ditagih satu minggu setelah diproses.
+    // Setelah tanggal pertama, jadwal mengikuti frekuensi pinjaman seperti biasa.
+    $tglPertama = (new DateTimeImmutable($tanggalAksi))->modify('+7 days');
     $tanggalJatuhTempo = [];
     for ($i = 1; $i <= $jumlahCicilan; $i++) {
         if ($i === 1) $d = $tglPertama;
