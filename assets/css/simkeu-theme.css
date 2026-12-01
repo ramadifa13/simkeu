@@ -4886,7 +4886,6 @@ button.ui-dash-btn-add:hover{
 .ui-mutasi-decision-modal .modal-content,.ui-mutasi-decision-modal .modal-header,.ui-mutasi-decision-modal .modal-footer,
 .ui-mutasi-decision-modal .ui-mutasi-decision-details>div{border-color:#07432a}
 .ui-mutasi-decision-modal .ui-mutasi-decision-details>div{border-width:1px}
-.ui-mutasi-decision-modal .ui-mutasi-review-previous{background:#f0f7f2}
 .ui-mutasi-decision-modal .modal-dialog{width:min(860px,calc(100vw - 2rem))!important;max-width:min(860px,calc(100vw - 2rem))!important;margin-left:auto!important;margin-right:auto!important;left:auto;right:auto}
 .ui-mutasi-decision-modal .modal-content{overflow:hidden;border:1px solid #07432a;border-radius:1.15rem;background:#f5f8f6;box-shadow:0 24px 70px rgba(15,35,25,.25)}
 .ui-mutasi-decision-modal .modal-header{padding:1.1rem 1.3rem;border-bottom:1px solid #07432a;background:linear-gradient(110deg,#07432a,#0b5a3b);color:#fff}
@@ -4904,7 +4903,6 @@ button.ui-dash-btn-add:hover{
 .ui-mutasi-decision-modal .ui-mutasi-decision-details>div{padding:.65rem .75rem;border:1px solid #07432a;border-radius:.7rem;background:#fbfefc}
 .ui-mutasi-decision-modal .ui-mutasi-decision-details dt{margin-bottom:.22rem;color:#65776d;font-size:.66rem;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
 .ui-mutasi-decision-modal .ui-mutasi-decision-details dd{margin:0;color:#183b2b;font-size:.82rem;font-weight:650;line-height:1.45}
-.ui-mutasi-decision-modal .ui-mutasi-decision-details .ui-mutasi-review-previous{background:#eff7f1}
 .ui-mutasi-decision-modal .ui-mutasi-decision-note textarea{min-height:5.5rem;border-color:#b6c9bd;border-radius:.7rem;resize:vertical}
 .ui-mutasi-decision-modal .ui-mutasi-decision-note textarea:focus{border-color:#07432a;box-shadow:0 0 0 .2rem rgba(7,67,42,.12)}
 .ui-mutasi-decision-modal .ui-mutasi-decision-footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem 1.25rem;border-top:1px solid #07432a;background:#fff}
@@ -4914,6 +4912,7 @@ button.ui-dash-btn-add:hover{
 .ui-mutasi-decision-modal .ui-mutasi-decision-actions .btn{min-height:2.55rem;padding:.55rem .8rem;border-radius:.7rem;font-size:.8rem;font-weight:750}
 .ui-mutasi-decision-modal .ui-mutasi-decision-actions .btn-success{border-color:#07432a;background:#07432a}
 .ui-mutasi-decision-modal .ui-mutasi-decision-actions .btn-success:hover{border-color:#0b5a3b;background:#0b5a3b}
+.ui-mutasi-pending-note{display:inline-flex;align-items:center;color:#856404;font-size:.74rem;font-weight:650}
 .ui-mutasi-detail-modal .modal-dialog{width:min(1060px,calc(100vw - 2rem))!important;max-width:min(1060px,calc(100vw - 2rem))!important;margin-left:auto!important;margin-right:auto!important;left:auto;right:auto}
 .ui-mutasi-detail-modal .modal-content{overflow:hidden;border:1px solid #07432a;border-radius:1.2rem;background:#f5f8f6;box-shadow:0 24px 70px rgba(15,35,25,.25)}
 .ui-mutasi-detail-modal .modal-header{position:relative;padding:1.1rem 1.35rem;border-bottom:1px solid #07432a;background:linear-gradient(110deg,#07432a,#0b5a3b);color:#fff}

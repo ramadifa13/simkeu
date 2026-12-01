@@ -168,18 +168,19 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
                         <div class="ui-mutasi-status-cell">
                             <span class="badge <?=$statusClass?>"><?=htmlspecialchars(ucfirst($r['status']))?></span>
                             <?php if($r['status']==='menunggu'&&isAdmin()): ?>
-                            <button type="button" class="btn btn-sm btn-outline-primary ui-mutasi-review"
+                            <button type="button" class="btn btn-sm btn-outline-primary ui-mutasi-review" data-bs-toggle="modal" data-bs-target="#modalKeputusanMutasi"
                                 data-id="<?=(int)$r['id']?>"
                                 data-nama="<?=htmlspecialchars($r['nama_lengkap'],ENT_QUOTES,'UTF-8')?>"
                                 data-kode-anggota="<?=htmlspecialchars($r['kode_anggota']??'',ENT_QUOTES,'UTF-8')?>"
                                 data-pinjaman="<?=htmlspecialchars($r['kode_pinjaman'],ENT_QUOTES,'UTF-8')?>"
                                 data-jenis="<?=htmlspecialchars($jenisLabel,ENT_QUOTES,'UTF-8')?>"
                                 data-perubahan="<?=htmlspecialchars($perubahan,ENT_QUOTES,'UTF-8')?>"
-                                data-angsuran-sebelumnya="<?=htmlspecialchars($r['jenis']==='hari'?labelHariAngsuran($r['hari_lama']):'Tidak berlaku untuk pindah kelompok',ENT_QUOTES,'UTF-8')?>"
                                 data-alasan="<?=htmlspecialchars($r['alasan'],ENT_QUOTES,'UTF-8')?>"
                                 data-diajukan="<?=htmlspecialchars(formatTanggalUi($r['diajukan_pada'],true),ENT_QUOTES,'UTF-8')?>">
                                 <i class="ti ti-gavel me-1" aria-hidden="true"></i>Tinjau
                             </button>
+                            <?php elseif($r['status']==='menunggu'): ?>
+                                <small class="ui-mutasi-pending-note"><i class="ti ti-clock me-1" aria-hidden="true"></i>Menunggu keputusan Admin</small>
                             <?php else: ?>
                                 <?php if(!empty($r['tanggal_efektif'])): ?><small class="text-muted">Efektif <?=htmlspecialchars(formatTanggalUi($r['tanggal_efektif']))?></small><?php endif; ?>
                                 <?php if(!empty($r['catatan_admin'])): ?><small class="text-muted"><?=htmlspecialchars($r['catatan_admin'])?></small><?php endif; ?>
@@ -216,7 +217,6 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
                         <div><dt>Pinjaman</dt><dd id="keputusanMutasiPinjaman">—</dd></div>
                         <div><dt>Jenis</dt><dd id="keputusanMutasiJenis">—</dd></div>
                         <div><dt>Perubahan</dt><dd id="keputusanMutasiPerubahan">—</dd></div>
-                        <div class="ui-mutasi-review-previous"><dt>Angsuran sebelumnya</dt><dd id="keputusanMutasiSebelumnya">—</dd></div>
                         <div class="is-full"><dt>Alasan pengajuan</dt><dd id="keputusanMutasiAlasan">—</dd></div>
                         <div class="is-full"><dt>Diajukan</dt><dd id="keputusanMutasiTanggal">—</dd></div>
                     </dl>
@@ -240,7 +240,7 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
 document.addEventListener('DOMContentLoaded',function(){
     var modal=document.getElementById('modalKeputusanMutasi');
     if(!modal)return;
-    document.querySelectorAll('.ui-mutasi-review').forEach(function(button){button.addEventListener('click',function(event){event.preventDefault();if(window.bootstrap&&bootstrap.Modal)bootstrap.Modal.getOrCreateInstance(modal).show(button);});});
+    document.querySelectorAll('.ui-mutasi-review').forEach(function(button){button.addEventListener('click',function(event){event.preventDefault();event.stopPropagation();if(window.bootstrap&&bootstrap.Modal)bootstrap.Modal.getOrCreateInstance(modal).show(button);});});
     modal.addEventListener('show.bs.modal',function(event){
         var button=event.relatedTarget;
         if(!button)return;
@@ -250,7 +250,6 @@ document.addEventListener('DOMContentLoaded',function(){
         document.getElementById('keputusanMutasiPinjaman').textContent=data.pinjaman||'—';
         document.getElementById('keputusanMutasiJenis').textContent=data.jenis||'—';
         document.getElementById('keputusanMutasiPerubahan').textContent=data.perubahan||'—';
-        document.getElementById('keputusanMutasiSebelumnya').textContent=data.angsuranSebelumnya||'—';
         document.getElementById('keputusanMutasiAlasan').textContent=data.alasan||'—';
         document.getElementById('keputusanMutasiTanggal').textContent=data.diajukan||'—';
         document.getElementById('catatanKeputusanMutasi').value='';
