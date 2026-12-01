@@ -1,7 +1,6 @@
 <?php
 require_once __DIR__ . '/bootstrap.php';
 
-define('APP_NAME', 'Koperasi App');
 define('APP_VERSION', '1.0');
 
 // Seluruh jadwal angsuran dan denda mengikuti waktu operasional Indonesia Barat.
@@ -38,6 +37,22 @@ try {
     error_log('Database connection failed: ' . $e->getMessage());
     http_response_code(503);
     die('Layanan sedang tidak tersedia. Silakan coba lagi beberapa saat lagi.');
+}
+
+// Identitas aplikasi yang terlihat di judul halaman, ekspor, dan dokumen
+// mengikuti nama koperasi pada profil Admin. Nilai default dipakai saat tabel
+// profil belum tersedia atau belum memiliki nama.
+if (!defined('APP_NAME')) {
+    $appName = 'Koperasi App';
+    try {
+        $namaProfilKoperasi = trim((string) $db->query('SELECT nama FROM koperasi WHERE id=1')->fetchColumn());
+        if ($namaProfilKoperasi !== '') {
+            $appName = $namaProfilKoperasi;
+        }
+    } catch (Throwable $e) {
+        // Instalasi awal dapat belum memiliki tabel profil koperasi.
+    }
+    define('APP_NAME', $appName);
 }
 
 // Functions - TAMBAHKAN kondisi cek function

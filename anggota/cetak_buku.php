@@ -112,7 +112,7 @@ foreach ($transaksi_list as $t) {
 }
 
 // Get koperasi data
-$query_koperasi = "SELECT * FROM koperasi LIMIT 1";
+$query_koperasi = "SELECT * FROM koperasi WHERE id = 1";
 $stmt_koperasi = $db->prepare($query_koperasi);
 $stmt_koperasi->execute();
 $koperasi_data = $stmt_koperasi->fetch(PDO::FETCH_ASSOC);

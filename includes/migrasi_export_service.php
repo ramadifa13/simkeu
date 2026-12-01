@@ -45,7 +45,7 @@ function migrasiExportBackupExcel(PDO $db, $backupDir) {
 
     $koperasi = ['nama' => defined('APP_NAME') ? APP_NAME : 'Koperasi', 'alamat' => '', 'telepon' => '', 'email' => '', 'rekening' => ''];
     if (migrasiTabelAda($db, 'koperasi')) {
-        $row = $db->query('SELECT * FROM koperasi ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+        $row = $db->query('SELECT * FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC);
         if ($row) {
             $koperasi['nama'] = $row['nama'] ?? $koperasi['nama'];
             $koperasi['alamat'] = $row['alamat'] ?? '';

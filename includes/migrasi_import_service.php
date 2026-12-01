@@ -91,14 +91,9 @@ function migrasiImportKoperasi(PDO $db,array $data){
     $telepon=isset($r['Telepon'])?(string)$r['Telepon']:null;
     $email=isset($r['Email'])?(string)$r['Email']:null;
     $rekening=isset($r['Rekening Bank'])?(string)$r['Rekening Bank']:null;
-    $ada=$db->query('SELECT id FROM koperasi ORDER BY id LIMIT 1')->fetchColumn();
-    if($ada){
-        $db->prepare('UPDATE koperasi SET nama=?,alamat=?,telepon=?,email=?,rekening_bank=? WHERE id=?')
-            ->execute([$nama,$alamat,$telepon,$email,$rekening,$ada]);
-    }else{
-        $db->prepare('INSERT INTO koperasi(nama,alamat,telepon,email,rekening_bank) VALUES(?,?,?,?,?)')
-            ->execute([$nama,$alamat,$telepon,$email,$rekening]);
-    }
+    $db->prepare("INSERT INTO koperasi(id,nama,alamat,telepon,email,rekening_bank) VALUES(1,?,?,?,?,?)
+        ON DUPLICATE KEY UPDATE nama=VALUES(nama),alamat=VALUES(alamat),telepon=VALUES(telepon),email=VALUES(email),rekening_bank=VALUES(rekening_bank)")
+        ->execute([$nama,$alamat,$telepon,$email,$rekening]);
     return 1;
 }
 

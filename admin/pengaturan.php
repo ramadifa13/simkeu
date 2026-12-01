@@ -42,27 +42,15 @@ if ($_POST && isset($_POST['update_koperasi'])) {
     $rekening_bank = $_POST['rekening_bank'];
     
     try {
-        // Check if koperasi data exists
-        $check_query = "SELECT id FROM koperasi LIMIT 1";
-        $check_stmt = $db->prepare($check_query);
-        $check_stmt->execute();
-        
-        if ($check_stmt->rowCount() > 0) {
-            // Update existing data
-            $update_query = "UPDATE koperasi SET 
-                            nama = :nama, 
-                            alamat = :alamat, 
-                            telepon = :telepon, 
-                            email = :email, 
-                            rekening_bank = :rekening_bank 
-                            WHERE id = 1";
-            $stmt = $db->prepare($update_query);
-        } else {
-            // Insert new data
-            $update_query = "INSERT INTO koperasi (nama, alamat, telepon, email, rekening_bank) 
-                            VALUES (:nama, :alamat, :telepon, :email, :rekening_bank)";
-            $stmt = $db->prepare($update_query);
-        }
+        // Semua halaman membaca baris profil kanonis ID 1. Pastikan simpan
+        // profil selalu memperbarui/menyediakan baris tersebut.
+        $update_query = "INSERT INTO koperasi (id, nama, alamat, telepon, email, rekening_bank)
+                         VALUES (1, :nama, :alamat, :telepon, :email, :rekening_bank)
+                         ON DUPLICATE KEY UPDATE
+                           nama = VALUES(nama), alamat = VALUES(alamat),
+                           telepon = VALUES(telepon), email = VALUES(email),
+                           rekening_bank = VALUES(rekening_bank)";
+        $stmt = $db->prepare($update_query);
         
         $stmt->bindParam(':nama', $nama);
         $stmt->bindParam(':alamat', $alamat);

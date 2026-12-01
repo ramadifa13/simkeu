@@ -4,7 +4,7 @@ checkAnggota();
 require_once __DIR__.'/../includes/pembaruan_helper.php';
 $q=$db->prepare('SELECT id,nama_lengkap FROM anggota WHERE user_id=?'); $q->execute([(int)$_SESSION['user_id']]); $anggota=$q->fetch(PDO::FETCH_ASSOC);
 if(!$anggota){http_response_code(404);exit('Data anggota tidak ditemukan.');}
-$profilKoperasi=$db->query('SELECT rekening_bank,qris_image FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC)?:[];
+$profilKoperasi=$db->query('SELECT nama,rekening_bank,qris_image FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC)?:[];
 $timerKey='transfer_timer_'.$anggota['id'];if($_SERVER['REQUEST_METHOD']!=='POST'&&(!isset($_SESSION[$timerKey]['expires'])||(int)$_SESSION[$timerKey]['expires']<=time()))$_SESSION[$timerKey]=['expires'=>time()+300,'token'=>bin2hex(random_bytes(24))];$timerState=$_SESSION[$timerKey]??null;
 $pesan='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
