@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config/bootstrap.php';
-require_once '../includes/auth.php';
+require_once __DIR__ . '/../includes/auth.php';
 
 // Check if user is logged in
 if (!isLoggedIn()) {
@@ -105,13 +105,30 @@ $stmt_transactions->execute();
 $transactions = $stmt_transactions->fetchAll(PDO::FETCH_ASSOC);
 
 // Detail pembayaran angsuran
-$query_angsuran = "SELECT a.*, 
+$query_angsuran = "SELECT a.*,
                           ang.kode_anggota,
                           ang.nama_lengkap, 
                           p.kode_pinjaman,
-                          (SELECT MAX(t.tanggal_transaksi) FROM transaksi t
-                            WHERE t.keterangan = CONCAT('Pembayaran angsuran ke-', a.angsuran_ke, ' - ', p.kode_pinjaman)
-                              AND t.jumlah > 0) AS waktu_bayar,
+                          COALESCE(
+                            (SELECT MAX(b.diverifikasi_pada) FROM pembayaran_angsuran_alokasi pa
+                             JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id AND b.status='diterima'
+                             WHERE pa.angsuran_id=a.id),
+                            (SELECT MAX(lp.created_at) FROM layanan_pembayaran lp
+                             WHERE lp.angsuran_id=a.id AND lp.jenis='angsuran' AND lp.dibatalkan_at IS NULL),
+                            (SELECT MAX(t.tanggal_transaksi) FROM transaksi t
+                             WHERE t.keterangan = CONCAT('Pembayaran angsuran ke-', a.angsuran_ke, ' - ', p.kode_pinjaman)
+                               AND t.jumlah > 0)
+                          ) AS waktu_bayar,
+                          COALESCE(
+                            (SELECT GROUP_CONCAT(DISTINCT CASE b.metode WHEN 'transfer' THEN 'Transfer' ELSE 'Tunai' END SEPARATOR ' + ')
+                             FROM pembayaran_angsuran_alokasi pa
+                             JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id AND b.status='diterima'
+                             WHERE pa.angsuran_id=a.id),
+                            (SELECT GROUP_CONCAT(DISTINCT CASE WHEN lp.metode='transfer' THEN 'Transfer' ELSE 'Tunai' END SEPARATOR ' + ')
+                             FROM layanan_pembayaran lp
+                             WHERE lp.angsuran_id=a.id AND lp.jenis='angsuran' AND lp.dibatalkan_at IS NULL),
+                            'Tunai'
+                          ) AS metode_pembayaran,
                           jp.nama_jenis as jenis_pinjaman
                   FROM angsuran a
                   JOIN pinjaman p ON a.pinjaman_id = p.id
@@ -278,6 +295,7 @@ header("Content-Disposition: attachment; filename=Laporan_Harian_" . date('Ymd',
                 <th>Nama Anggota</th>
                 <th>Kode Pinjaman</th>
                 <th>Angsuran Ke</th>
+                <th>Metode</th>
                 <th>Jumlah</th>
                 <th>Denda</th>
             </tr>
@@ -292,6 +310,7 @@ header("Content-Disposition: attachment; filename=Laporan_Harian_" . date('Ymd',
                 <td><?php echo $a['nama_lengkap']; ?></td>
                 <td><?php echo $a['kode_pinjaman']; ?></td>
                 <td class="text-center"><?php echo $a['angsuran_ke']; ?></td>
+                <td><?php echo htmlspecialchars($a['metode_pembayaran'] ?: 'Tunai', ENT_QUOTES, 'UTF-8'); ?></td>
                 <td class="text-end"><?php echo formatRupiahExcel($a['jumlah_angsuran']); ?></td>
                 <td class="text-end"><?php echo $a['denda'] > 0 ? formatRupiahExcel($a['denda']) : '-'; ?></td>
             </tr>

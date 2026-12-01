@@ -10,10 +10,11 @@ $ownerQuery = $db->prepare('SELECT id FROM anggota WHERE user_id=?');
 $ownerQuery->execute([(int) $_SESSION['user_id']]);
 $anggotaId = (int) $ownerQuery->fetchColumn();
 $id = (int) ($_GET['id'] ?? 0);
-$query = $db->prepare("SELECT b.id,b.kode_pembayaran,b.jumlah,b.referensi,b.dibuat_pada,b.diverifikasi_pada,b.sisa_pokok_setelah,p.kode_pinjaman,p.tenor,p.sisa_pokok,a.nama_lengkap,a.kode_anggota FROM pembayaran_angsuran b JOIN pinjaman p ON p.id=b.pinjaman_id JOIN anggota a ON a.id=b.anggota_id WHERE b.id=? AND b.anggota_id=? AND b.metode='transfer' AND b.jenis='anggota' AND b.status='diterima'");
+$query = $db->prepare("SELECT b.id,b.kode_pembayaran,b.jumlah,b.referensi,b.dibuat_pada,b.diverifikasi_pada,b.sisa_pokok_setelah,p.kode_pinjaman,p.tenor,p.sisa_pokok,a.nama_lengkap,a.kode_anggota,u.nama_lengkap AS nama_teller FROM pembayaran_angsuran b JOIN pinjaman p ON p.id=b.pinjaman_id JOIN anggota a ON a.id=b.anggota_id LEFT JOIN users u ON u.id=b.diverifikasi_oleh WHERE b.id=? AND b.anggota_id=? AND b.metode='transfer' AND b.jenis='anggota' AND b.status='diterima'");
 $query->execute([$id, $anggotaId]);
 $payment = $query->fetch(PDO::FETCH_ASSOC);
 if (!$payment) { http_response_code(404); exit('Kwitansi transfer tidak ditemukan.'); }
+$namaTeller = trim((string) ($payment['nama_teller'] ?? '')) ?: 'Teller';
 $query = $db->prepare('SELECT a.angsuran_ke,pa.jumlah FROM pembayaran_angsuran_alokasi pa JOIN angsuran a ON a.id=pa.angsuran_id WHERE pa.pembayaran_id=? ORDER BY a.angsuran_ke');
 $query->execute([$id]);
 $allocations = $query->fetchAll(PDO::FETCH_ASSOC);
@@ -67,7 +68,7 @@ if ($nextDue) $balanceText .= '  |  Jatuh tempo berikutnya : ' . formatTanggalUi
 $pdf->SetXY(7, 135); $pdf->SetTextColor(75, 75, 75); $pdf->SetFont('helvetica', '', 8.5); $pdf->MultiCell(138, 5, $balanceText, 0, 'L');
 $pdf->SetXY(7, 144); $pdf->SetTextColor(...$ink); $pdf->SetFont('helvetica', 'B', 9); $pdf->MultiCell(138, 5, 'Terima kasih, pembayaran Anda sudah kami terima dan tercatat.', 0, 'L');
 $pdf->SetXY(7, 153); $pdf->SetFont('helvetica', '', 9); $pdf->Cell(138, 5, 'Mojokerto, ' . formatTanggalUi($verifiedAt), 0, 1, 'L');
-$pdf->SetXY(7, 160); $pdf->SetTextColor(...$muted); $pdf->SetFont('helvetica', '', 8.5); $pdf->Cell(69, 5, 'Bendahara', 0, 0, 'L'); $pdf->Cell(69, 5, 'Anggota', 0, 1, 'R');
-$pdf->SetXY(7, 178); $pdf->SetTextColor(...$ink); $pdf->Cell(69, 5, '( ........................ )', 0, 0, 'L'); $pdf->Cell(69, 5, '( ' . $payment['nama_lengkap'] . ' )', 0, 1, 'R');
+$pdf->SetXY(7, 160); $pdf->SetTextColor(...$muted); $pdf->SetFont('helvetica', '', 8.5); $pdf->Cell(69, 5, 'Teller', 0, 0, 'L'); $pdf->Cell(69, 5, 'Anggota', 0, 1, 'R');
+$pdf->SetXY(7, 178); $pdf->SetTextColor(...$ink); $pdf->Cell(69, 5, '( ' . $namaTeller . ' )', 0, 0, 'L'); $pdf->Cell(69, 5, '( ' . $payment['nama_lengkap'] . ' )', 0, 1, 'R');
 $pdf->SetXY(7, 184); $pdf->SetTextColor(...$muted); $pdf->SetFont('helvetica', '', 7); $pdf->Cell(138, 3.5, 'Simpan kwitansi ini sebagai bukti pembayaran yang sah.', 0, 0, 'L');
 $pdf->Output('kwitansi-' . $payment['kode_pembayaran'] . '.pdf', 'D');

@@ -197,7 +197,7 @@ $renderAngsuranTable = static function (array $rows, string $emptyMsg): void {
         echo '<td class="text-end text-danger">' . formatRupiah($a['denda']) . '</td>';
         echo '<td class="text-end fw-semibold">' . formatRupiah($a['jumlah_angsuran']) . '</td>';
         if (($a['status'] ?? '') !== 'lunas' && in_array(($a['status_pinjaman'] ?? ''), ['aktif', 'macet'], true)) {
-            echo '<td><a class="btn btn-sm btn-outline-success" href="transfer_angsuran.php?pinjaman_id=' . (int) $a['pinjaman_id'] . '&amp;angsuran_id=' . (int) $a['id'] . '" title="Bayar angsuran via transfer" aria-label="Bayar angsuran ke-' . (int) $a['angsuran_ke'] . ' via transfer"><i class="ti ti-building-bank" aria-hidden="true"></i><span class="visually-hidden">Bayar via transfer</span></a></td>';
+            echo '<td><a class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1 text-nowrap" href="transfer_angsuran.php?pinjaman_id=' . (int) $a['pinjaman_id'] . '&amp;angsuran_id=' . (int) $a['id'] . '&amp;ajukan=1" title="Bayar angsuran via transfer" aria-label="Bayar angsuran ke-' . (int) $a['angsuran_ke'] . ' via transfer"><i class="ti ti-building-bank" aria-hidden="true"></i><span>Transfer</span></a></td>';
         } else {
             echo '<td>' . (!empty($a['tanggal_bayar']) ? htmlspecialchars(formatTanggalUi($a['tanggal_bayar'])) : '—') . '</td>';
         }
@@ -321,8 +321,8 @@ $renderAngsuranTable = static function (array $rows, string $emptyMsg): void {
                                 </div>
                                 <?php endif; ?>
                                 <?php if (in_array($status, ['aktif','macet'], true) && $total_tagihan > 0): ?>
-                                <a class="btn btn-sm btn-outline-primary mt-2" href="transfer_angsuran.php?pinjaman_id=<?php echo (int)$pinjaman['id']; ?>">
-                                    <i class="ti ti-building-bank me-1" aria-hidden="true"></i>Aksi bayar transfer
+                                <a class="btn btn-sm btn-outline-primary mt-2" href="transfer_angsuran.php?pinjaman_id=<?php echo (int)$pinjaman['id']; ?>&amp;ajukan=1">
+                                    <i class="ti ti-building-bank me-1" aria-hidden="true"></i>Bayar via Transfer
                                 </a>
                                 <?php endif; ?>
                             </article>

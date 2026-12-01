@@ -1,9 +1,9 @@
 <?php
 require_once __DIR__ . '/../config/bootstrap.php';
-require_once '../includes/auth.php';
+require_once __DIR__ . '/../includes/auth.php';
 
 // Load TCPDF
-require_once '../tcpdf/tcpdf.php';
+require_once __DIR__ . '/../tcpdf/tcpdf.php';
 
 // Check if user is logged in
 if (!isLoggedIn()) {
@@ -119,13 +119,30 @@ $stmt_transactions->execute();
 $transactions = $stmt_transactions->fetchAll(PDO::FETCH_ASSOC);
 
 // Detail pembayaran angsuran
-$query_angsuran = "SELECT a.*, 
+$query_angsuran = "SELECT a.*,
                           ang.kode_anggota,
                           ang.nama_lengkap, 
                           p.kode_pinjaman,
-                          (SELECT MAX(t.tanggal_transaksi) FROM transaksi t
-                            WHERE t.keterangan = CONCAT('Pembayaran angsuran ke-', a.angsuran_ke, ' - ', p.kode_pinjaman)
-                              AND t.jumlah > 0) AS waktu_bayar,
+                          COALESCE(
+                            (SELECT MAX(b.diverifikasi_pada) FROM pembayaran_angsuran_alokasi pa
+                             JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id AND b.status='diterima'
+                             WHERE pa.angsuran_id=a.id),
+                            (SELECT MAX(lp.created_at) FROM layanan_pembayaran lp
+                             WHERE lp.angsuran_id=a.id AND lp.jenis='angsuran' AND lp.dibatalkan_at IS NULL),
+                            (SELECT MAX(t.tanggal_transaksi) FROM transaksi t
+                             WHERE t.keterangan = CONCAT('Pembayaran angsuran ke-', a.angsuran_ke, ' - ', p.kode_pinjaman)
+                               AND t.jumlah > 0)
+                          ) AS waktu_bayar,
+                          COALESCE(
+                            (SELECT GROUP_CONCAT(DISTINCT CASE b.metode WHEN 'transfer' THEN 'Transfer' ELSE 'Tunai' END SEPARATOR ' + ')
+                             FROM pembayaran_angsuran_alokasi pa
+                             JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id AND b.status='diterima'
+                             WHERE pa.angsuran_id=a.id),
+                            (SELECT GROUP_CONCAT(DISTINCT CASE WHEN lp.metode='transfer' THEN 'Transfer' ELSE 'Tunai' END SEPARATOR ' + ')
+                             FROM layanan_pembayaran lp
+                             WHERE lp.angsuran_id=a.id AND lp.jenis='angsuran' AND lp.dibatalkan_at IS NULL),
+                            'Tunai'
+                          ) AS metode_pembayaran,
                           jp.nama_jenis as jenis_pinjaman
                   FROM angsuran a
                   JOIN pinjaman p ON a.pinjaman_id = p.id
@@ -342,7 +359,8 @@ if (empty($angsuran)) {
     $pdf->Cell(34, 7, 'Nama Anggota', 1, 0, 'C', 1);
     $pdf->Cell(25, 7, 'Pinjaman', 1, 0, 'C', 1);
     $pdf->Cell(10, 7, 'Ke', 1, 0, 'C', 1);
-    $pdf->Cell(40, 7, 'Jumlah', 1, 1, 'C', 1);
+    $pdf->Cell(25, 7, 'Metode', 1, 0, 'C', 1);
+    $pdf->Cell(15, 7, 'Jumlah', 1, 1, 'C', 1);
 
     // Data
     $pdf->SetFont('helvetica', '', 7);
@@ -362,7 +380,8 @@ if (empty($angsuran)) {
         $pdf->Cell(34, 6, substr($a['nama_lengkap'], 0, 18), 1, 0, 'L');
         $pdf->Cell(25, 6, $a['kode_pinjaman'], 1, 0, 'L');
         $pdf->Cell(10, 6, $a['angsuran_ke'], 1, 0, 'C');
-        $pdf->Cell(40, 6, $jumlah, 1, 1, 'R');
+        $pdf->Cell(25, 6, $a['metode_pembayaran'] ?: 'Tunai', 1, 0, 'C');
+        $pdf->Cell(15, 6, $jumlah, 1, 1, 'R');
     }
 }
 $pdf->Ln(5);

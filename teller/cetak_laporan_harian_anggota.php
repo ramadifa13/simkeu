@@ -36,14 +36,15 @@ foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
     $rows[] = [
         'tanggal' => $r['tanggal'], 'kode' => $r['kode'],
         'uraian' => trim((string) ($r['keterangan'] ?: $r['produk'])),
+        'metode' => '-',
         'angsuran' => 0.0, 'simpanan' => $isDebit ? 0.0 : (float) $r['jumlah'],
         'debet' => $isDebit ? (float) $r['jumlah'] : 0.0, 'arah' => $r['arah'],
     ];
 }
 
 // Pembayaran modern dan lama digabung dalam satu kolom Angsuran tanpa duplikasi.
-$q = $db->prepare("SELECT COALESCE(b.diverifikasi_pada,b.dibuat_pada) tanggal,b.kode_pembayaran kode,
-        p.kode_pinjaman,COALESCE(GROUP_CONCAT(DISTINCT CONCAT('ke-',a.angsuran_ke)
+    $q = $db->prepare("SELECT COALESCE(b.diverifikasi_pada,b.dibuat_pada) tanggal,b.kode_pembayaran kode,
+        b.metode,p.kode_pinjaman,COALESCE(GROUP_CONCAT(DISTINCT CONCAT('ke-',a.angsuran_ke)
         ORDER BY a.angsuran_ke SEPARATOR ', '),'angsuran') cicilan,b.jumlah
     FROM pembayaran_angsuran b JOIN pinjaman p ON p.id=b.pinjaman_id
     LEFT JOIN pembayaran_angsuran_alokasi pa ON pa.pembayaran_id=b.id
@@ -56,6 +57,7 @@ foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
     $rows[] = [
         'tanggal' => $r['tanggal'], 'kode' => $r['kode'],
         'uraian' => 'Pembayaran pinjaman ' . $r['kode_pinjaman'] . ' (' . $r['cicilan'] . ')',
+        'metode' => $r['metode'] === 'transfer' ? 'Transfer' : 'Tunai',
         'angsuran' => (float) $r['jumlah'], 'simpanan' => 0.0, 'debet' => 0.0, 'arah' => 'angsuran',
     ];
 }
@@ -69,6 +71,7 @@ foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
     $rows[] = [
         'tanggal' => $r['tanggal'], 'kode' => $r['kode'],
         'uraian' => trim((string) ($r['keterangan'] ?: 'Pembayaran angsuran')),
+        'metode' => 'Tunai',
         'angsuran' => (float) $r['jumlah'], 'simpanan' => 0.0, 'debet' => 0.0, 'arah' => 'angsuran',
     ];
 }
@@ -121,7 +124,6 @@ $pdf->SetCreator(APP_NAME);
 $pdf->SetTitle('Laporan Transaksi Angsuran ' . $anggota['kode_anggota']);
 $pdf->SetMargins(13, 13, 13);
 $pdf->SetAutoPageBreak(true, 17);
-$pdf->AliasNbPages();
 $pdf->setPrintHeader(false);
 $pdf->setPrintFooter(true);
 $pdf->AddPage();
@@ -170,10 +172,11 @@ $pdf->SetFont('helvetica', '', 9);
 $pdf->Cell(0, 5, ': ' . (($infoPinjaman['bunga'] ?? '') ?: '-'), 0, 1);
 $pdf->Ln(4);
 
-$widths = [28, 87, 37, 37, 37, 39];
+$widths = [28, 72, 28, 28, 28, 28, 37];
 $headers = [
     ['Tanggal Transaksi', 'Transaction Date'],
     ['Uraian Transaksi', 'Transaction Description'],
+    ['Metode', 'Method'],
     ['Angsuran', 'Installment'],
     ['Simpanan', 'Savings'],
     ['Debet', 'Debit'],
@@ -200,22 +203,23 @@ foreach ($rows as $r) {
     $totalSimpanan += $simpanan;
     $totalDebet += $debet;
     $pdf->Cell($widths[0], 7, date('d/m/Y H:i', strtotime($r['tanggal'])), 1);
-    $pdf->Cell($widths[1], 7, mb_substr($r['uraian'], 0, 62), 1);
-    $pdf->Cell($widths[2], 7, $angsuran > 0 ? formatRupiah($angsuran) : '-', 1, 0, 'R');
-    $pdf->Cell($widths[3], 7, $simpanan > 0 ? formatRupiah($simpanan) : '-', 1, 0, 'R');
-    $pdf->Cell($widths[4], 7, $debet > 0 ? formatRupiah($debet) : '-', 1, 0, 'R');
-    $pdf->Cell($widths[5], 7, formatRupiah($saldo), 1, 0, 'R');
+    $pdf->Cell($widths[1], 7, mb_substr($r['uraian'], 0, 50), 1);
+    $pdf->Cell($widths[2], 7, $r['metode'] ?? '-', 1, 0, 'C');
+    $pdf->Cell($widths[3], 7, $angsuran > 0 ? formatRupiah($angsuran) : '-', 1, 0, 'R');
+    $pdf->Cell($widths[4], 7, $simpanan > 0 ? formatRupiah($simpanan) : '-', 1, 0, 'R');
+    $pdf->Cell($widths[5], 7, $debet > 0 ? formatRupiah($debet) : '-', 1, 0, 'R');
+    $pdf->Cell($widths[6], 7, formatRupiah($saldo), 1, 0, 'R');
     $pdf->Ln();
 }
 if (!$rows) {
     $pdf->Cell(array_sum($widths), 8, 'Tidak ada transaksi pada tanggal ini.', 1, 1, 'C');
 }
 $pdf->SetFont('helvetica', 'B', 8);
-$pdf->Cell($widths[0] + $widths[1], 8, 'Total transaksi hari ini', 1);
-$pdf->Cell($widths[2], 8, formatRupiah($totalAngsuran), 1, 0, 'R');
-$pdf->Cell($widths[3], 8, formatRupiah($totalSimpanan), 1, 0, 'R');
-$pdf->Cell($widths[4], 8, formatRupiah($totalDebet), 1, 0, 'R');
-$pdf->Cell($widths[5], 8, formatRupiah($saldo), 1, 1, 'R');
+$pdf->Cell($widths[0] + $widths[1] + $widths[2], 8, 'Total transaksi hari ini', 1);
+$pdf->Cell($widths[3], 8, formatRupiah($totalAngsuran), 1, 0, 'R');
+$pdf->Cell($widths[4], 8, formatRupiah($totalSimpanan), 1, 0, 'R');
+$pdf->Cell($widths[5], 8, formatRupiah($totalDebet), 1, 0, 'R');
+$pdf->Cell($widths[6], 8, formatRupiah($saldo), 1, 1, 'R');
 
 $pdf->Ln(5);
 $pdf->SetFont('helvetica', 'B', 10);

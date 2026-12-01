@@ -28,7 +28,12 @@ $rekeningTransfer = [
     ['kode' => 'DANA', 'nomor' => '085247164688', 'atas_nama' => ''],
 ];
 
-$pesan = '';
+$pesan = (string) ($_SESSION['transfer_angsuran_success'] ?? '');
+unset($_SESSION['transfer_angsuran_success']);
+$ajukanTransfer = (string) ($_GET['ajukan'] ?? $_POST['ajukan'] ?? '') === '1'
+    || (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+        && (int) ($_GET['pinjaman_id'] ?? 0) > 0
+        && (int) ($_GET['angsuran_id'] ?? 0) > 0);
 $pinjamanTerpilih = (int) ($_POST['pinjaman_id'] ?? $_GET['pinjaman_id'] ?? 0);
 $angsuranTerpilih = (int) ($_POST['angsuran_id'] ?? $_GET['angsuran_id'] ?? 0);
 $kanalTerpilih = strtoupper((string) ($_POST['metode_pembayaran'] ?? (!empty($qrisPath) ? 'QRIS' : 'BANK')));
@@ -157,7 +162,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         ]);
         $db->commit();
         $pinjamanTerpilih = $pid;
-        $pesan = 'Bukti transfer terkirim. Status pembayaran menunggu verifikasi Teller/Admin.';
+        $_SESSION['transfer_angsuran_success'] = 'Bukti transfer terkirim. Status pembayaran menunggu verifikasi Teller/Admin.';
+        header('Location: transfer_angsuran.php');
+        exit;
     } catch (Throwable $e) {
         if ($db->inTransaction()) {
             $db->rollBack();
@@ -198,6 +205,7 @@ if (!$pinjamanDipilih && count($pinjaman) === 1) {
 }
 $angsuranBayar = null;
 $angsuranBayarLayak = false;
+$adaTransferMenunggu = false;
 if ($pinjamanDipilih) {
     $stmtJadwal = $db->prepare("SELECT id, angsuran_ke, jumlah_angsuran, jumlah_terbayar, denda, tanggal_jatuh_tempo FROM angsuran WHERE pinjaman_id = ? AND status <> 'lunas' ORDER BY tanggal_jatuh_tempo, angsuran_ke");
     $stmtJadwal->execute([(int) $pinjamanDipilih['id']]);
@@ -205,6 +213,7 @@ if ($pinjamanDipilih) {
     $stmtMenunggu = $db->prepare("SELECT COALESCE(SUM(jumlah), 0) FROM pembayaran_angsuran WHERE pinjaman_id = ? AND status = 'menunggu'");
     $stmtMenunggu->execute([(int) $pinjamanDipilih['id']]);
     $saldoMenunggu = (float) $stmtMenunggu->fetchColumn();
+    $adaTransferMenunggu = $saldoMenunggu > 0.005;
     $angsuranTertuaLayak = null;
     foreach ($jadwalTerbuka as &$barisJadwal) {
         $barisJadwal['sisa_tagihan'] = max(0.0, (float) $barisJadwal['jumlah_angsuran'] - (float) $barisJadwal['jumlah_terbayar']);
@@ -235,7 +244,7 @@ $tanggalJatuhTempo = !empty($angsuranBayar['tanggal_jatuh_tempo'])
 $nominalTagihan = (float) ($angsuranBayar['sisa_tagihan'] ?? 0);
 $namaAnggota = htmlspecialchars((string) $anggota['nama_lengkap'], ENT_QUOTES, 'UTF-8');
 $kodeAnggota = htmlspecialchars((string) $anggota['kode_anggota'], ENT_QUOTES, 'UTF-8');
-$nomorAngsuran = (int) ($angsuranBayar['angsuran_ke'] ?? 0);
+$nomorAngsuran = $ajukanTransfer ? (int) ($angsuranBayar['angsuran_ke'] ?? 0) : 0;
 ?>
 <!doctype html>
 <html lang="id">
@@ -291,8 +300,12 @@ $nomorAngsuran = (int) ($angsuranBayar['angsuran_ke'] ?? 0);
             <?php if ($pesan !== ''): ?>
                 <div class="alert <?= str_contains($pesan, 'terkirim') ? 'alert-success' : 'alert-danger' ?> mb-0" role="status"><?= htmlspecialchars($pesan, ENT_QUOTES, 'UTF-8') ?></div>
             <?php endif; ?>
-            <?php if (!$pinjamanDipilih || !$angsuranBayar): ?>
+            <?php if (!$ajukanTransfer): ?>
+                <div class="alert alert-info mb-0">Riwayat transfer ditampilkan di bawah. Untuk mengajukan pembayaran baru, pilih angsuran lalu klik <strong>Transfer</strong> dari menu Pinjaman Saya.</div>
+            <?php elseif (!$pinjamanDipilih || !$angsuranBayar): ?>
                 <div class="alert alert-warning mb-0"><?= $pinjamanDipilih ? 'Tidak ada angsuran yang dapat dibayar saat ini. Periksa transfer yang masih menunggu verifikasi.' : 'Pilih pinjaman aktif yang memiliki angsuran belum lunas.' ?></div>
+            <?php elseif ($adaTransferMenunggu): ?>
+                <div class="alert alert-warning mb-0">Bukti transfer untuk pinjaman ini sedang diverifikasi. Pengajuan baru tersedia setelah Teller/Admin memberikan keputusan. Pantau statusnya pada Riwayat Transfer di bawah.</div>
             <?php else: ?>
             <section class="pay-summary" aria-label="Ringkasan tagihan">
                 <span class="pay-summary-label">Tagihan angsuran berikutnya</span>
@@ -305,6 +318,7 @@ $nomorAngsuran = (int) ($angsuranBayar['angsuran_ke'] ?? 0);
 
             <form method="post" enctype="multipart/form-data" class="d-grid gap-3" id="formBayarTransfer">
                 <?= layananToken() ?>
+                <input type="hidden" name="ajukan" value="1">
                 <input type="hidden" name="pinjaman_id" value="<?= (int) $pinjamanDipilih['id'] ?>">
                 <input type="hidden" name="angsuran_id" value="<?= (int) ($angsuranBayar['id'] ?? 0) ?>">
                 <input type="hidden" name="jumlah" value="<?= htmlspecialchars((string) round($nominalTagihan), ENT_QUOTES, 'UTF-8') ?>">
@@ -361,6 +375,7 @@ $nomorAngsuran = (int) ($angsuranBayar['angsuran_ke'] ?? 0);
         <?php if (!$riwayat): ?><div class="card-body text-center text-muted py-4"><i class="ti ti-receipt-off fs-1 d-block mb-2"></i>Belum ada pengajuan transfer angsuran.</div><?php endif; ?>
     </section>
 </main>
+<?php include __DIR__ . '/../includes/layout/shell_end.php'; ?>
 <div class="modal fade" id="payStatusInfoModal" tabindex="-1" aria-labelledby="payStatusInfoTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 shadow"><div class="modal-header"><h2 class="modal-title fs-5" id="payStatusInfoTitle">Keterangan status</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body" id="payStatusInfoMessage"></div><div class="modal-footer"><button type="button" class="btn btn-success" data-bs-dismiss="modal">Mengerti</button></div></div></div></div>
 <script>
 const fallbackCopyText = (text) => {
@@ -526,6 +541,5 @@ document.getElementById('qrisZoomIn')?.addEventListener('click', () => { qrisSca
 document.getElementById('qrisZoomOut')?.addEventListener('click', () => { qrisScale = Math.max(0.5, qrisScale - 0.25); renderQrisZoom(); });
 document.getElementById('qrisZoomReset')?.addEventListener('click', () => { qrisScale = 1; renderQrisZoom(); });
 </script>
-<?php include __DIR__ . '/../includes/layout/shell_end.php'; ?>
 </body>
 </html>
