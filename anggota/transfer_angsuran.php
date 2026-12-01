@@ -63,8 +63,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($jumlah <= 0) {
             throw new InvalidArgumentException('Nominal harus lebih dari nol.');
         }
-        if ($referensi === '' || mb_strlen($referensi) > 120) {
-            throw new InvalidArgumentException('Nomor referensi transfer wajib diisi (maksimal 120 karakter).');
+        if (mb_strlen($referensi) > 120) {
+            throw new InvalidArgumentException('Nomor referensi transfer maksimal 120 karakter.');
         }
         $foto = validasiFotoUpload('bukti', 'Bukti transfer', null, true);
         if ($foto) {
@@ -145,8 +145,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             throw new RuntimeException('Nominal transfer harus pas sebesar ' . formatRupiah($cicilanTertuaTersedia['saldo']) . ' untuk angsuran tertua berikutnya.');
         }
 
-        $referensiTersimpan = $kanal . ' | ' . $referensi;
-        $idempotency = hash('sha256', (int) $_SESSION['user_id'] . '|' . strtolower($referensiTersimpan));
+        $referensiTersimpan = $kanal . ($referensi !== '' ? ' | ' . $referensi : '');
+        $idempotencyMaterial = $referensi !== ''
+            ? strtolower($referensiTersimpan)
+            : $pid . '|' . number_format($jumlah, 2, '.', '') . '|' . bin2hex(random_bytes(16));
+        $idempotency = hash('sha256', (int) $_SESSION['user_id'] . '|' . $idempotencyMaterial);
         $stmtInsert = $db->prepare("INSERT INTO pembayaran_angsuran(kode_pembayaran, anggota_id, pinjaman_id, jumlah, metode, status, jenis, referensi, bukti, idempotency_key, user_id) VALUES(?, ?, ?, ?, 'transfer', 'menunggu', 'anggota', ?, ?, ?, ?)");
         $stmtInsert->execute([
             'TF-' . date('ymdHis') . '-' . strtoupper(bin2hex(random_bytes(3))),
@@ -270,7 +273,7 @@ $nomorAngsuran = (int) ($angsuranBayar['angsuran_ke'] ?? 0);
         .pay-history .table-responsive{overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
         .pay-history th{white-space:nowrap;color:#53645b;font-size:.76rem;text-transform:uppercase;letter-spacing:.035em}
         .pay-confirm{display:flex;align-items:flex-start;gap:11px;padding:14px 16px;border:1px solid #cbd9d0;border-radius:13px;background:#f7faf8;line-height:1.5}.pay-confirm input{width:19px;height:19px;flex:0 0 auto;margin-top:2px;accent-color:var(--pay-green)}.pay-confirm strong{display:block;color:var(--pay-green)}.pay-confirm span{color:#55625b;font-size:.9rem}
-        .pay-preview{padding:14px;border:1px solid #cbd9d0;border-radius:14px;background:#f7faf8}.pay-preview[hidden]{display:none}.pay-preview-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.pay-preview img{display:block;max-width:100%;max-height:340px;margin:12px auto 0;object-fit:contain;border-radius:10px;background:#fff}.pay-preview-meta{color:var(--pay-muted);font-size:.85rem;overflow-wrap:anywhere}.pay-preview-error{color:#9a2f2f}.pay-history-note{display:block;margin-top:6px;padding:8px 10px;border-radius:9px;background:#fff4f2;color:#8f3025;font-size:.82rem;line-height:1.45;white-space:normal}.pay-history-date{white-space:nowrap}
+        .pay-preview{padding:14px;border:1px solid #cbd9d0;border-radius:14px;background:#f7faf8}.pay-preview[hidden]{display:none}.pay-preview-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.pay-preview img{display:block;max-width:100%;max-height:340px;margin:12px auto 0;object-fit:contain;border-radius:10px;background:#fff}.pay-preview-meta{color:var(--pay-muted);font-size:.85rem;overflow-wrap:anywhere}.pay-preview-error{color:#9a2f2f}.pay-status-wrap{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.pay-info-button{display:inline-grid;place-items:center;width:27px;height:27px;padding:0;border:1px solid #d7e3db;border-radius:50%;background:#f5f8f6;color:var(--pay-green)}.pay-info-button:hover{background:#e8f1eb}.pay-history-date{white-space:nowrap}.pay-note-short{display:inline-block;max-width:130px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;white-space:nowrap}
         @media(max-width:600px){.pay-page{width:calc(100% - .75rem);margin-bottom:20px}.pay-body{padding:16px}.pay-head{padding:19px}.pay-shell{border-radius:18px}.pay-account{gap:8px;padding:10px}.pay-account-name{min-width:58px}.pay-account-value{font-size:.9rem}.pay-copy{padding:6px}.pay-qris img{max-height:none}.pay-choice{padding:13px}.pay-context{font-size:.9rem}.pay-summary{padding:15px}.pay-footnote{line-height:1.5}}
         @media(prefers-reduced-motion:reduce){.pay-choice,.pay-account,.pay-submit{transition:none}}
     </style>
@@ -330,7 +333,7 @@ $nomorAngsuran = (int) ($angsuranBayar['angsuran_ke'] ?? 0);
                 </fieldset>
 
                 <div class="pay-instructions"><strong>PENTING: Setelah transfer, unggah bukti di bawah.</strong><span>Pastikan nama, nominal, dan tanggal transfer terlihat utuh. Transfer harus sesuai nominal tagihan.</span></div>
-                <div class="pay-field"><label for="referensiTransfer">Nomor referensi transfer</label><input id="referensiTransfer" name="referensi" class="form-control" maxlength="120" placeholder="Masukkan nomor referensi transaksi" value="<?= htmlspecialchars((string) ($_POST['referensi'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" required></div>
+                <div class="pay-field"><label for="referensiTransfer">Nomor referensi transfer <span class="text-muted fw-normal">(opsional)</span></label><input id="referensiTransfer" name="referensi" class="form-control" maxlength="120" placeholder="Boleh dikosongkan jika tidak tersedia" value="<?= htmlspecialchars((string) ($_POST['referensi'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"><small class="text-muted">Referensi membantu Teller mencocokkan transaksi dengan bukti transfer.</small></div>
                 <div class="pay-field"><label for="buktiTransfer" class="pay-upload"><i class="ti ti-upload me-2" aria-hidden="true"></i>UPLOAD BUKTI TRANSFER (Foto / Screenshot)</label><input id="buktiTransfer" name="bukti" type="file" accept="image/jpeg,image/png,image/webp" class="form-control" required><small class="text-muted">Format JPG, PNG, atau WebP. Pastikan nama penerima, nominal, dan tanggal transfer terlihat utuh.</small><div class="pay-preview" id="buktiPreview" hidden><div class="pay-preview-head"><div><strong>Pratinjau bukti</strong><div class="pay-preview-meta" id="buktiPreviewMeta"></div></div><button type="button" class="btn btn-sm btn-outline-secondary" id="hapusBukti">Ganti foto</button></div><div class="pay-preview-error small mt-2" id="buktiPreviewError" role="alert"></div><img id="buktiPreviewImage" alt="Pratinjau bukti transfer yang dipilih" hidden></div></div>
                 <label class="pay-confirm" for="konfirmasiPenerima"><input id="konfirmasiPenerima" name="konfirmasi_penerima" type="checkbox" value="1" required><span><strong>Konfirmasi rekening penerima</strong><span id="konfirmasiPenerimaText">Saya sudah memeriksa tujuan pembayaran yang dipilih dan akan menyimpan bukti transfer untuk verifikasi Admin.</span></span></label>
                 <button class="btn pay-submit" type="submit" <?= !$angsuranBayarLayak || $nominalTagihan <= 0 ? 'disabled' : '' ?>><i class="ti ti-check me-2" aria-hidden="true"></i>KONFIRMASI PEMBAYARAN</button>
@@ -344,12 +347,21 @@ $nomorAngsuran = (int) ($angsuranBayar['angsuran_ke'] ?? 0);
         <div class="card-header">Riwayat transfer</div>
         <div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Kode</th><th>Pinjaman</th><th>Angsuran</th><th>Nominal</th><th>Sisa pokok</th><th>Referensi</th><th>Status</th><th>Waktu</th><th>Catatan</th><th>Kwitansi</th></tr></thead><tbody>
         <?php foreach ($riwayat as $itemRiwayat): ?>
-            <tr><td class="fw-semibold"><?= htmlspecialchars($itemRiwayat['kode_pembayaran'], ENT_QUOTES, 'UTF-8') ?></td><td><?= htmlspecialchars($itemRiwayat['kode_pinjaman'], ENT_QUOTES, 'UTF-8') ?></td><td><?= htmlspecialchars($itemRiwayat['cicilan'] ?? 'Menunggu verifikasi', ENT_QUOTES, 'UTF-8') ?></td><td><?= formatRupiah($itemRiwayat['jumlah']) ?></td><td><?= formatRupiah($itemRiwayat['sisa_pokok'] ?? 0) ?></td><td><?= htmlspecialchars($itemRiwayat['referensi'] ?? '', ENT_QUOTES, 'UTF-8') ?></td><td><span class="pay-status <?= $itemRiwayat['status'] === 'diterima' ? 'ok' : ($itemRiwayat['status'] === 'ditolak' ? 'no' : '') ?>"><?= htmlspecialchars($itemRiwayat['status'] === 'menunggu' ? 'Verifikasi / Pengecekan' : ($itemRiwayat['status'] === 'diterima' ? 'Pembayaran diterima' : 'Transfer tidak diterima'), ENT_QUOTES, 'UTF-8') ?></span><?php if ($itemRiwayat['status'] === 'ditolak'): ?><span class="pay-history-note"><strong>Catatan Admin:</strong> <?= htmlspecialchars(trim((string) ($itemRiwayat['catatan'] ?? '')) ?: 'Silakan hubungi Admin untuk mengetahui alasan penolakan dan langkah selanjutnya.', ENT_QUOTES, 'UTF-8') ?></span><?php elseif ($itemRiwayat['status'] === 'menunggu'): ?><span class="pay-history-note" style="background:#fff8d9;color:#665416">Bukti sedang diperiksa Teller. Angsuran dan sisa pinjaman belum berubah.</span><?php elseif (!empty($itemRiwayat['catatan'])): ?><span class="pay-history-note" style="background:#eef7f0;color:#17613e"><?= htmlspecialchars($itemRiwayat['catatan'], ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?></td><td class="pay-history-date"><?= htmlspecialchars(formatTanggalUi($itemRiwayat['dibuat_pada'], true), ENT_QUOTES, 'UTF-8') ?></td><td><?= htmlspecialchars(trim((string) ($itemRiwayat['catatan'] ?? '')) ?: '—', ENT_QUOTES, 'UTF-8') ?></td><td><?php if ($itemRiwayat['status'] === 'diterima'): ?><a class="btn btn-sm btn-outline-success" href="kwitansi_transfer_pdf.php?id=<?= (int) $itemRiwayat['id'] ?>"><i class="ti ti-download me-1" aria-hidden="true"></i>Unduh kwitansi</a><?php elseif ($itemRiwayat['status'] === 'ditolak'): ?><a class="btn btn-sm btn-outline-danger" href="kwitansi_transfer_gagal_pdf.php?id=<?= (int) $itemRiwayat['id'] ?>"><i class="ti ti-download me-1" aria-hidden="true"></i>Unduh bukti penolakan</a><?php else: ?>—<?php endif; ?></td></tr>
+            <?php
+                $statusText = $itemRiwayat['status'] === 'menunggu' ? 'Verifikasi / Pengecekan' : ($itemRiwayat['status'] === 'diterima' ? 'Pembayaran diterima' : 'Transfer tidak diterima');
+                $detailStatus = $itemRiwayat['status'] === 'menunggu'
+                    ? 'Bukti sedang diperiksa Teller. Angsuran dan sisa pinjaman belum berubah.'
+                    : ($itemRiwayat['status'] === 'ditolak'
+                        ? 'Transfer belum diterima. Catatan Teller: ' . (trim((string) ($itemRiwayat['catatan'] ?? '')) ?: 'Silakan hubungi Teller untuk informasi lebih lanjut.') . ' Angsuran belum dibayar dan sisa pinjaman belum berubah.'
+                        : 'Pembayaran transfer telah disetujui Teller dan dicatat ke angsuran.');
+            ?>
+            <tr><td class="fw-semibold"><?= htmlspecialchars($itemRiwayat['kode_pembayaran'], ENT_QUOTES, 'UTF-8') ?></td><td><?= htmlspecialchars($itemRiwayat['kode_pinjaman'], ENT_QUOTES, 'UTF-8') ?></td><td><?= htmlspecialchars($itemRiwayat['cicilan'] ?? 'Menunggu verifikasi', ENT_QUOTES, 'UTF-8') ?></td><td><?= formatRupiah($itemRiwayat['jumlah']) ?></td><td><?= formatRupiah($itemRiwayat['sisa_pokok'] ?? 0) ?></td><td><?= htmlspecialchars($itemRiwayat['referensi'] ?? '', ENT_QUOTES, 'UTF-8') ?></td><td><span class="pay-status-wrap"><span class="pay-status <?= $itemRiwayat['status'] === 'diterima' ? 'ok' : ($itemRiwayat['status'] === 'ditolak' ? 'no' : '') ?>"><?= htmlspecialchars($statusText, ENT_QUOTES, 'UTF-8') ?></span><button type="button" class="pay-info-button js-pay-status-info" aria-label="Lihat keterangan status" data-title="<?= htmlspecialchars($statusText, ENT_QUOTES, 'UTF-8') ?>" data-message="<?= htmlspecialchars($detailStatus, ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-info-circle" aria-hidden="true"></i></button></span></td><td class="pay-history-date"><?= htmlspecialchars(formatTanggalUi($itemRiwayat['dibuat_pada'], true), ENT_QUOTES, 'UTF-8') ?></td><td><?php if (trim((string) ($itemRiwayat['catatan'] ?? '')) !== ''): ?><span class="pay-note-short" title="<?= htmlspecialchars($itemRiwayat['catatan'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($itemRiwayat['catatan'], ENT_QUOTES, 'UTF-8') ?></span><?php else: ?>—<?php endif; ?></td><td><?php if ($itemRiwayat['status'] === 'diterima'): ?><a class="btn btn-sm btn-outline-success" href="kwitansi_transfer_pdf.php?id=<?= (int) $itemRiwayat['id'] ?>"><i class="ti ti-download me-1" aria-hidden="true"></i>Unduh kwitansi</a><?php elseif ($itemRiwayat['status'] === 'ditolak'): ?><a class="btn btn-sm btn-outline-danger" href="kwitansi_transfer_gagal_pdf.php?id=<?= (int) $itemRiwayat['id'] ?>"><i class="ti ti-download me-1" aria-hidden="true"></i>Unduh bukti penolakan</a><?php else: ?>—<?php endif; ?></td></tr>
         <?php endforeach; ?>
         </tbody></table></div>
         <?php if (!$riwayat): ?><div class="card-body text-center text-muted py-4"><i class="ti ti-receipt-off fs-1 d-block mb-2"></i>Belum ada pengajuan transfer angsuran.</div><?php endif; ?>
     </section>
 </main>
+<div class="modal fade" id="payStatusInfoModal" tabindex="-1" aria-labelledby="payStatusInfoTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 shadow"><div class="modal-header"><h2 class="modal-title fs-5" id="payStatusInfoTitle">Keterangan status</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body" id="payStatusInfoMessage"></div><div class="modal-footer"><button type="button" class="btn btn-success" data-bs-dismiss="modal">Mengerti</button></div></div></div></div>
 <script>
 const fallbackCopyText = (text) => {
     const textarea = document.createElement('textarea');
@@ -373,6 +385,11 @@ document.getElementById('salinNominal')?.addEventListener('click', async (event)
     button.innerHTML = '<i class="ti ti-check" aria-hidden="true"></i><span>Tersalin</span>';
     window.setTimeout(() => { button.innerHTML = original; }, 1800);
 });
+document.querySelectorAll('.js-pay-status-info').forEach((button) => button.addEventListener('click', () => {
+    document.getElementById('payStatusInfoTitle').textContent = button.dataset.title || 'Keterangan status';
+    document.getElementById('payStatusInfoMessage').textContent = button.dataset.message || '';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('payStatusInfoModal')).show();
+}));
 document.querySelectorAll('.pay-copy').forEach((button) => button.addEventListener('click', async () => {
     const original = button.textContent;
     const bank = document.getElementById('metodeBank');
