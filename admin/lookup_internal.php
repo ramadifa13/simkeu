@@ -276,5 +276,12 @@ $labelStatus = static function (string $status): string {
     <footer class="ui-lookup-footer"><i class="ti ti-shield-lock" aria-hidden="true"></i> Data pribadi hanya digunakan untuk verifikasi internal. Pencarian dibatasi 10 kali per petugas dalam 15 menit.</footer>
 </main>
 <?php include __DIR__ . '/../includes/layout/shell_end.php'; ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.ui-lookup-modal').forEach(function (modal) {
+        if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    });
+});
+</script>
 </body>
 </html>
