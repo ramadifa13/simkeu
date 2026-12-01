@@ -197,7 +197,7 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
 
 <?php if(isAdmin()): ?>
 <div class="modal fade ui-mutasi-decision-modal" id="modalKeputusanMutasi" tabindex="-1" aria-labelledby="modalKeputusanMutasiTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content ui-tx-modal">
             <div class="modal-header">
                 <div class="d-flex align-items-center gap-3 min-w-0">
@@ -240,7 +240,7 @@ $rows=$db->query("SELECT m.*,a.kode_anggota,a.nama_lengkap,a.pekerjaan,a.jenis_k
 document.addEventListener('DOMContentLoaded',function(){
     var modal=document.getElementById('modalKeputusanMutasi');
     if(!modal)return;
-    document.querySelectorAll('.ui-mutasi-review').forEach(function(button){button.addEventListener('click',function(event){event.preventDefault();event.stopPropagation();if(window.bootstrap&&bootstrap.Modal)bootstrap.Modal.getOrCreateInstance(modal).show(button);});});
+    if(modal.parentElement!==document.body)document.body.appendChild(modal);
     modal.addEventListener('show.bs.modal',function(event){
         var button=event.relatedTarget;
         if(!button)return;
