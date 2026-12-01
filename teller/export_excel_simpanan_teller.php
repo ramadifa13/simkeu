@@ -157,7 +157,7 @@ header("Content-Disposition: attachment; filename=Laporan_Simpanan_" . date('Ymd
     <!-- Header Laporan -->
     <div class="header">LAPORAN SIMPANAN ANGGOTA</div>
     <div class="subheader">
-        <?php echo $koperasi['nama'] ?? 'Koperasi Simpan Pinjam Sejahtera'; ?><br>
+        <?php echo $koperasi['nama'] ?? APP_NAME; ?><br>
         <?php if (!empty($koperasi['alamat'])) echo $koperasi['alamat'] . '<br>'; ?>
         Periode: <?php echo date('d/m/Y', strtotime($start_date)); ?> s/d <?php echo date('d/m/Y', strtotime($end_date)); ?><br>
         Tanggal Cetak: <?php echo date('d/m/Y H:i:s'); ?>

@@ -25,7 +25,7 @@ $koperasi = $stmt_koperasi->fetch(PDO::FETCH_ASSOC);
 
 if (!$koperasi) {
     $koperasi = [
-        'nama' => 'KOPERASI SIMPAN PINJAM',
+        'nama' => APP_NAME,
         'alamat' => 'Jl. Koperasi No. 123',
         'telepon' => '(021) 1234-5678',
         'email' => 'info@koperasi.com',

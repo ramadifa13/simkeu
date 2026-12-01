@@ -187,7 +187,7 @@ header("Content-Disposition: attachment; filename=Laporan_Angsuran_" . date('Ymd
     <!-- Header Laporan -->
     <div class="header">LAPORAN ANGSURAN PINJAMAN</div>
     <div class="subheader">
-        <?php echo $koperasi['nama'] ?? 'Koperasi Simpan Pinjam Sejahtera'; ?><br>
+        <?php echo $koperasi['nama'] ?? APP_NAME; ?><br>
         <?php if (!empty($koperasi['alamat'])) echo $koperasi['alamat'] . '<br>'; ?>
         <?php if (!empty($koperasi['telepon'])) echo 'Telp: ' . $koperasi['telepon']; ?>
         <?php if (!empty($koperasi['email'])) echo ' | Email: ' . $koperasi['email']; ?>

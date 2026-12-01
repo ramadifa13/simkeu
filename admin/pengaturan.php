@@ -213,7 +213,7 @@ $pengaturan_perjanjian = pengaturanPerjanjian($db);
 // If no data exists, create default
 if (!$koperasi) {
     $koperasi = [
-        'nama' => 'Koperasi Simpan Pinjam Sejahtera',
+        'nama' => APP_NAME,
         'alamat' => '',
         'telepon' => '',
         'email' => '',

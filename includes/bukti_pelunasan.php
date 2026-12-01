@@ -30,7 +30,7 @@ if ((int) $b['total_cicilan'] === 0 || (int) $b['cicilan_belum'] > 0) {
 
 $koperasi = $db->query("SELECT * FROM koperasi WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
 if (!$koperasi) {
-    $koperasi = ['nama' => 'Koperasi Simpan Pinjam Sejahtera', 'alamat' => '-', 'telepon' => '-', 'email' => '-'];
+    $koperasi = ['nama' => APP_NAME, 'alamat' => '-', 'telepon' => '-', 'email' => '-'];
 }
 
 $hitung = hitungDariPinjaman($b);

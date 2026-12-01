@@ -30,7 +30,7 @@ $koperasi = $koperasi_stmt->fetch(PDO::FETCH_ASSOC);
 // Jika tidak ada data koperasi, buat default
 if (!$koperasi) {
     $koperasi = [
-        'nama' => 'Koperasi Simpan Pinjam Sejahtera',
+        'nama' => APP_NAME,
         'alamat' => 'Jl. Belum Diatur',
         'telepon' => '-',
         'email' => '-',
