@@ -4812,3 +4812,57 @@ button.ui-dash-btn-add:hover{
   display:block;
   line-height:1.25;
 }
+
+/* Modal detail nasabah pada alur pindah hari memakai komponen profil yang sama dengan portal anggota. */
+.ui-mutasi-detail-modal .ui-mutasi-modal-icon{
+  display:grid;place-items:center;width:2.65rem;height:2.65rem;flex:0 0 2.65rem;
+  border:1px solid rgba(255,255,255,.22);border-radius:.8rem;
+  background:rgba(255,255,255,.14);color:#fff;font-size:1.25rem;
+}
+.ui-mutasi-detail-modal .ui-mutasi-profile{border-radius:1rem;box-shadow:0 8px 24px rgba(15,23,42,.12)}
+.ui-mutasi-detail-modal .ui-mutasi-personal-grid>div{
+  min-width:0;padding:.75rem .85rem;border:1px solid #e4eaf1;border-radius:.75rem;background:#fff;
+}
+.ui-mutasi-detail-modal .ui-mutasi-personal-grid dd{overflow-wrap:anywhere}
+.ui-mutasi-detail-modal .ui-mutasi-loan-grid>div{min-width:0}
+.ui-mutasi-detail-modal .ui-mutasi-loan-grid strong{display:block;line-height:1.4;overflow-wrap:anywhere}
+.ui-mutasi-detail-modal .ui-dash-sec{margin-bottom:.7rem}
+.ui-mutasi-history-table{min-width:72rem}
+.ui-mutasi-history-table th{white-space:nowrap}
+.ui-mutasi-member-cell,
+.ui-mutasi-status-cell{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem;min-width:8rem}
+.ui-mutasi-member-cell strong{color:#1e293b;font-size:.86rem}
+.ui-mutasi-member-cell small,
+.ui-mutasi-status-cell small{color:#64748b;font-size:.72rem;line-height:1.45}
+.ui-mutasi-change{display:inline-block;min-width:8rem;color:#334155;font-weight:650;white-space:normal}
+.ui-mutasi-reason{display:block;min-width:9rem;max-width:18rem;color:#475569;white-space:pre-line;line-height:1.5}
+.ui-mutasi-status-cell .btn{white-space:nowrap}
+.ui-mutasi-decision-modal .ui-mutasi-decision-details>div{
+  min-width:0;padding:.75rem .85rem;border:1px solid #e4eaf1;border-radius:.75rem;background:#fff;
+}
+.ui-mutasi-decision-modal .ui-mutasi-decision-details dd{overflow-wrap:anywhere;white-space:pre-line}
+.ui-mutasi-eligibility{
+  display:flex;align-items:flex-start;gap:.8rem;padding:1rem 1.05rem;
+  border:1px solid;border-radius:.9rem;line-height:1.5;
+}
+.ui-mutasi-eligibility-icon{
+  display:grid;place-items:center;width:2.35rem;height:2.35rem;flex:0 0 2.35rem;
+  border-radius:.75rem;font-size:1.2rem;
+}
+.ui-mutasi-eligibility strong{display:block;margin:.05rem 0 .2rem;font-size:.9rem;font-weight:750}
+.ui-mutasi-eligibility p{font-size:.82rem}
+.ui-mutasi-eligibility.is-neutral{border-color:#dbe3ed;background:#f8fafc;color:#334155}
+.ui-mutasi-eligibility.is-neutral .ui-mutasi-eligibility-icon{background:#e9eef5;color:#475569}
+.ui-mutasi-eligibility.is-ready{border-color:#a7dec2;background:linear-gradient(135deg,#f0fbf5,#e8f7ef);color:#145c3d}
+.ui-mutasi-eligibility.is-ready .ui-mutasi-eligibility-icon{background:#d1f1df;color:#137447}
+.ui-mutasi-eligibility.is-blocked{border-color:#f0c7a8;background:linear-gradient(135deg,#fff8f1,#fff1e5);color:#84431d}
+.ui-mutasi-eligibility.is-blocked .ui-mutasi-eligibility-icon{background:#ffe3c9;color:#b45309}
+@media(max-width:575.98px){
+  .ui-mutasi-detail-modal .modal-header{align-items:flex-start;padding:.85rem}
+  .ui-mutasi-detail-modal .modal-header .btn-close{margin:.15rem 0 0 .5rem}
+  .ui-mutasi-detail-modal .ui-mutasi-personal-grid{gap:.55rem}
+  .ui-mutasi-detail-modal .ui-agt-profile-name{font-size:1.15rem}
+  .ui-mutasi-decision-modal .modal-footer .btn{flex:1 1 100%}
+  .ui-mutasi-eligibility{gap:.65rem;padding:.8rem}
+  .ui-mutasi-eligibility-icon{width:2.1rem;height:2.1rem;flex-basis:2.1rem}
+}

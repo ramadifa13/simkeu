@@ -1,14 +1,5 @@
 <?php
-/**
- * Single source of truth for sidebar menus per role.
- * Setiap item (termasuk anak) wajib punya title + icon; href untuk item klik.
- *
- * Urutan mengikuti alur kerja:
- * admin/teller â€” operasional harian dulu, lalu laporan, master, pengaturan
- * anggota â€” saldo â†’ pinjaman â†’ belanja â†’ SHU â†’ akun
- *
- * @return array<int,array{title:string,icon?:string,href?:string,pages?:array,children?:array,badge?:string}>
- */
+
 function simkeu_menu_for_role(string $role): array
 {
     if ($role === 'teller') {
