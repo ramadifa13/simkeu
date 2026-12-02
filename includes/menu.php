@@ -129,6 +129,7 @@ function simkeu_menu_for_role(string $role): array
                 ],
             ],
             ['title' => 'Cut Off', 'icon' => 'ti ti-cash-register', 'href' => 'cutoff_harian.php', 'pages' => ['cutoff_harian.php']],
+            ['title' => 'Saldo Awal Kas', 'icon' => 'ti ti-wallet', 'href' => 'saldo_awal_kas.php', 'pages' => ['saldo_awal_kas.php']],
             ['title' => 'SHU', 'icon' => 'ti ti-calculator', 'href' => 'shu.php', 'pages' => ['shu.php', 'shu_anggota.php', 'shu_laporan.php']],
             [
                 'title' => 'Data Master', 'icon' => 'ti ti-database',

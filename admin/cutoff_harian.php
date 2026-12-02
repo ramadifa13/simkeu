@@ -7,10 +7,11 @@ if (!isLoggedIn() || !isAdmin()) {
     http_response_code(403);
     exit('Halaman ini khusus Admin/Bendahara.');
 }
-if (!cutoffHarianSchemaAda($db)) {
-    $_SESSION['error'] = 'Tabel Cut Off Harian belum tersedia. Jalankan MIGRASI_UNIVERSAL.sql terlebih dahulu.';
+if (!cutoffHarianSchemaAda($db) || !cutoffHarianSaldoAwalSchemaAda($db)) {
+    $_SESSION['error'] = 'Skema Cut Off Harian dan saldo awal kas belum tersedia. Jalankan MIGRASI_UNIVERSAL.sql terlebih dahulu.';
 }
-if ($_SERVER['REQUEST_METHOD']==='POST' && (isset($_POST['terima_cutoff']) || isset($_POST['tolak_cutoff']))) {
+$schemaReady = cutoffHarianSchemaAda($db) && cutoffHarianSaldoAwalSchemaAda($db);
+if ($schemaReady && $_SERVER['REQUEST_METHOD']==='POST' && (isset($_POST['terima_cutoff']) || isset($_POST['tolak_cutoff']))) {
     try {
         layananValidasiToken();
         $id=(int)($_POST['cutoff_id']??0);
@@ -24,15 +25,28 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && (isset($_POST['terima_cutoff']) || is
             if (!$q->rowCount()) throw new Exception('Cut Off tidak ditemukan atau sudah diproses.');
             $_SESSION['success']='Cut Off ditolak. Alasan sudah disimpan untuk ditindaklanjuti Teller.';
         } else {
+            $db->beginTransaction();
+            $db->query('SELECT id FROM koperasi WHERE id=1 FOR UPDATE')->fetchColumn();
+            $q=$db->prepare("SELECT id,tanggal,selisih FROM teller_cutoff_harian WHERE id=? AND status='terkirim' FOR UPDATE");
+            $q->execute([$id]);
+            $candidate=$q->fetch(PDO::FETCH_ASSOC);
+            if (!$candidate) throw new Exception('Cut Off tidak ditemukan atau sudah diproses.');
+            if (abs((float)$candidate['selisih'])>0.009) throw new Exception('Cut Off masih memiliki selisih; tidak dapat disetujui.');
+            $tanggalAwal=cutoffHarianTanggalSaldoAwal($db,(string)$candidate['tanggal']);
+            if ($tanggalAwal===null) throw new Exception('Saldo awal kas belum ditetapkan Admin untuk periode ini.');
+            $pending=$db->prepare("SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal>=? AND tanggal<? AND status<>'diterima'");
+            $pending->execute([$tanggalAwal,$candidate['tanggal']]);
+            if ((int)$pending->fetchColumn()>0) throw new Exception('Cut Off tanggal sebelumnya belum disetujui. Proses tanggal secara berurutan.');
             $q=$db->prepare("UPDATE teller_cutoff_harian SET status='diterima',diterima_oleh=?,diterima_at=NOW(),alasan_penolakan=NULL WHERE id=? AND status='terkirim'");
             $q->execute([(int)$_SESSION['user_id'],$id]);
             if (!$q->rowCount()) throw new Exception('Cut Off tidak ditemukan atau sudah diproses.');
+            $db->commit();
             $_SESSION['success']='Cut Off Harian disetujui dan diterima.';
         }
-    } catch (Throwable $e) { $_SESSION['error']=$e->getMessage(); }
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $_SESSION['error']=$e->getMessage(); }
     header('Location: cutoff_harian.php'); exit;
 }
-$rows=cutoffHarianSchemaAda($db)
+$rows=$schemaReady
     ? $db->query("SELECT c.*,u.nama_lengkap AS nama_teller,b.nama_lengkap AS nama_bendahara
         FROM teller_cutoff_harian c LEFT JOIN users u ON u.id=c.teller_id
         LEFT JOIN users b ON b.id=c.diterima_oleh ORDER BY c.tanggal DESC,c.id DESC LIMIT 90")->fetchAll(PDO::FETCH_ASSOC)

@@ -10,11 +10,22 @@ function cutoffHarianNamaTanggal(string $tanggal): string
 
 function cutoffHarianRingkasan(PDO $db, string $tanggal): array
 {
-    $rows = $db->prepare("SELECT k.jenis,k.jumlah,k.keterangan,t.jenis_transaksi,js.kode_jenis
+    $rows = $db->prepare("SELECT k.id,k.transaksi_id,k.jenis,k.jumlah,k.keterangan,t.jenis_transaksi,js.kode_jenis,
+            CASE WHEN EXISTS (
+                SELECT 1 FROM layanan_pembayaran lp
+                LEFT JOIN pembayaran_angsuran pa ON pa.id=lp.pembayaran_angsuran_id
+                WHERE COALESCE(lp.transaksi_id,pa.transaksi_id)=k.transaksi_id
+                  AND lp.metode='transfer' AND lp.dibatalkan_at IS NULL
+            ) OR EXISTS (
+                SELECT 1 FROM layanan_bayar_denda bd
+                WHERE bd.transaksi_id=k.transaksi_id AND bd.metode='transfer'
+            ) THEN 1 ELSE 0 END AS non_tunai
         FROM kas k
         LEFT JOIN transaksi t ON t.id=k.transaksi_id
         LEFT JOIN jenis_simpanan js ON js.id=t.jenis_simpanan_id
+        LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id
         WHERE DATE(k.tanggal)=? AND k.jumlah>0
+          AND sa.id IS NULL
           AND COALESCE(k.keterangan,'') NOT LIKE '%DIBATALKAN%'
         ORDER BY k.id");
     $rows->execute([$tanggal]);
@@ -23,12 +34,13 @@ function cutoffHarianRingkasan(PDO $db, string $tanggal): array
         'simpanan'=>['label'=>'Simpanan Masuk (Pokok/Wajib/Sukarela)','count'=>0,'amount'=>0.0],
         'pencairan'=>['label'=>'Pencairan Pinjaman Baru (Keluar)','count'=>0,'amount'=>0.0],
         'penarikan'=>['label'=>'Penarikan Simpanan (Keluar)','count'=>0,'amount'=>0.0],
-        'denda'=>['label'=>'Biaya Admin / Denda Masuk','count'=>0,'amount'=>0.0],
+        'denda'=>['label'=>'Denda Masuk','count'=>0,'amount'=>0.0],
         'lain_masuk'=>['label'=>'Penerimaan Kas Lain','count'=>0,'amount'=>0.0],
         'lain_keluar'=>['label'=>'Pengeluaran Kas Lain','count'=>0,'amount'=>0.0],
     ];
     $totalMasukKas = 0.0;
     $totalKeluarKas = 0.0;
+    $transferMasuk = 0.0;
     $pencairanDalamKas = 0.0;
     $testFixture = false;
     foreach ($rows->fetchAll(PDO::FETCH_ASSOC) as $row) {
@@ -41,16 +53,19 @@ function cutoffHarianRingkasan(PDO $db, string $tanggal): array
         $key = null;
         if ($direction === 'masuk') {
             $totalMasukKas += $amount;
+            if ((int)$row['non_tunai'] === 1) $transferMasuk += $amount;
             if (stripos($description, 'Pembayaran denda') !== false) $key = 'denda';
-            elseif (stripos($description, 'Pembayaran angsuran') !== false || $code === 'ANG') $key = 'angsuran';
+            elseif (stripos($description, 'Pembayaran angsuran') !== false || stripos($description, 'Pembayaran angsuran FIFO') !== false || $code === 'ANG') $key = 'angsuran';
             elseif ($type === 'setoran' && !in_array($code, ['ANG','BONUS','SHU'], true)) $key = 'simpanan';
             else $key = 'lain_masuk';
         } elseif ($direction === 'keluar') {
-            $totalKeluarKas += $amount;
+            // Pencairan dipakai dari tabel pinjaman sebagai sumber otoritatif di bawah.
             if (stripos($description, 'Pencairan Pinjaman') !== false) {
-                $key = 'pencairan';
                 $pencairanDalamKas += $amount;
-            } elseif ($type === 'penarikan' && !in_array($code, ['BONUS','SHU'], true)) $key = 'penarikan';
+                continue;
+            }
+            $totalKeluarKas += $amount;
+            if (stripos($description, 'Penarikan') !== false && $type === 'penarikan' && !in_array($code, ['BONUS','SHU'], true)) $key = 'penarikan';
             else $key = 'lain_keluar';
         }
         if ($key !== null) {
@@ -59,54 +74,83 @@ function cutoffHarianRingkasan(PDO $db, string $tanggal): array
         }
     }
 
+    // Tabel pinjaman menjadi satu sumber pencairan agar laporan tidak menjumlahkan
+    // nominal yang sama dari kas dan pinjaman. Pencairan migrasi yang belum aktif dikecualikan.
     $pencairan = $db->prepare("SELECT COUNT(*),COALESCE(SUM(jumlah_pinjaman),0)
-        FROM pinjaman WHERE tanggal_pencairan=?");
+        FROM pinjaman WHERE tanggal_pencairan=? AND status IN ('aktif','lunas','macet','reschedule')");
     $pencairan->execute([$tanggal]);
     $pencairanRow = $pencairan->fetch(PDO::FETCH_NUM) ?: [0,0];
-    $data['pencairan']['count'] = max((int)$pencairanRow[0], (int)$data['pencairan']['count']);
-    $data['pencairan']['amount'] = max((float)$pencairanRow[1], (float)$data['pencairan']['amount']);
+    $data['pencairan']['count'] = max((int)$pencairanRow[0], $pencairanDalamKas > 0 ? 1 : 0);
+    $data['pencairan']['amount'] = max((float)$pencairanRow[1], $pencairanDalamKas);
+    $totalKeluarKas += $data['pencairan']['amount'];
 
-    // Metode transfer ditampilkan terpisah dan dikeluarkan dari uang fisik di laci.
-    // FIFO mengacu ke tanggal buku kas; transaksi lama tanpa tautan kas memakai tanggal pencatatan.
-    $transfer = $db->prepare("SELECT COALESCE(SUM(lp.jumlah),0)
-        FROM layanan_pembayaran lp
-        LEFT JOIN pembayaran_angsuran pa ON pa.id=lp.pembayaran_angsuran_id
-        LEFT JOIN kas k ON k.transaksi_id=COALESCE(lp.transaksi_id,pa.transaksi_id)
-        WHERE lp.metode='transfer' AND lp.dibatalkan_at IS NULL
-          AND ((k.id IS NOT NULL AND DATE(k.tanggal)=?) OR (k.id IS NULL AND DATE(lp.created_at)=?))");
-    $transfer->execute([$tanggal,$tanggal]);
-    $transferMasuk = (float)$transfer->fetchColumn();
-    $transferDenda = $db->prepare("SELECT COALESCE(SUM(b.jumlah),0)
-        FROM layanan_bayar_denda b JOIN kas k ON k.transaksi_id=b.transaksi_id
-        WHERE b.metode='transfer' AND DATE(k.tanggal)=? AND k.jumlah>0");
-    $transferDenda->execute([$tanggal]);
-    $transferMasuk += (float)$transferDenda->fetchColumn();
-
-    $totalMasuk = $totalMasukKas;
-    // Pencairan biasanya dibaca dari tabel pinjaman. Jika juga masuk ke buku kas,
-    // hitung nilai sumber yang lebih besar satu kali saja agar tidak dobel.
-    $totalKeluar = $totalKeluarKas - $pencairanDalamKas + $data['pencairan']['amount'];
     return [
         'items'=>$data,
-        'total_masuk'=>$totalMasuk,
-        'total_keluar'=>$totalKeluar,
+        // Gross penerimaan tetap terlihat; transfer ditampilkan terpisah dan dikeluarkan
+        // dari saldo laci pada saldo_kas_bersih.
+        'total_masuk'=>$totalMasukKas,
+        'total_masuk_tunai'=>max(0.0,$totalMasukKas-$transferMasuk),
+        'total_keluar'=>$totalKeluarKas,
         'transfer_non_tunai'=>$transferMasuk,
-        'saldo_kas_bersih'=>$totalMasuk-$transferMasuk-$totalKeluar,
+        'saldo_kas_bersih'=>($totalMasukKas-$transferMasuk)-$totalKeluarKas,
         'test_fixture'=>$testFixture,
     ];
 }
 
+/** Return the only permitted opening balance for a cutoff date, or null if blocked. */
 function cutoffHarianSaldoAwal(PDO $db, string $tanggal): ?float
 {
-    $q = $db->prepare("SELECT saldo_fisik FROM teller_cutoff_harian
-        WHERE tanggal<? ORDER BY tanggal DESC,id DESC LIMIT 1");
+    $opening = $db->prepare('SELECT id,tanggal_efektif,nominal FROM kas_saldo_awal WHERE tanggal_efektif<=? ORDER BY tanggal_efektif DESC,id DESC LIMIT 1');
+    $opening->execute([$tanggal]);
+    $baseline = $opening->fetch(PDO::FETCH_ASSOC);
+    if (!$baseline) return null;
+
+    $cutoff = $db->prepare("SELECT tanggal,status,saldo_fisik FROM teller_cutoff_harian
+        WHERE tanggal>=? AND tanggal<? ORDER BY tanggal DESC,id DESC LIMIT 1");
+    $cutoff->execute([$baseline['tanggal_efektif'] ?? $tanggal, $tanggal]);
+    $previous = $cutoff->fetch(PDO::FETCH_ASSOC);
+    if ($previous) {
+        if ($previous['status'] !== 'diterima') return null;
+        $activity = $db->prepare("SELECT
+            (SELECT COUNT(*) FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id
+             WHERE DATE(k.tanggal)>? AND DATE(k.tanggal)<? AND sa.id IS NULL)
+            + (SELECT COUNT(*) FROM pinjaman p WHERE p.tanggal_pencairan>? AND p.tanggal_pencairan<? AND p.status IN ('aktif','lunas','macet','reschedule'))");
+        $activity->execute([$previous['tanggal'],$tanggal,$previous['tanggal'],$tanggal]);
+        if ((int)$activity->fetchColumn() > 0) return null;
+        return (float)$previous['saldo_fisik'];
+    }
+
+    // Opening hanya menjadi saldo awal bila belum ada aktivitas operasional pada
+    // hari-hari sesudahnya. Jika ada aktivitas tanpa Cut Off yang disetujui, blokir.
+    if ((string)$baseline['tanggal_efektif'] < $tanggal) {
+        $activity = $db->prepare("SELECT
+            (SELECT COUNT(*) FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id
+             WHERE DATE(k.tanggal)>=? AND DATE(k.tanggal)<? AND sa.id IS NULL)
+            + (SELECT COUNT(*) FROM pinjaman p WHERE p.tanggal_pencairan>=? AND p.tanggal_pencairan<? AND p.status IN ('aktif','lunas','macet','reschedule'))");
+        $activity->execute([$baseline['tanggal_efektif'],$tanggal,$baseline['tanggal_efektif'],$tanggal]);
+        if ((int)$activity->fetchColumn() > 0) return null;
+    }
+
+    // Pada hari efektif (atau hari kosong tanpa mutasi), saldo pembukaan dibawa.
+    return (float)$baseline['nominal'];
+}
+
+function cutoffHarianTanggalSaldoAwal(PDO $db, string $tanggal): ?string
+{
+    $q = $db->prepare('SELECT tanggal_efektif FROM kas_saldo_awal WHERE tanggal_efektif<=? ORDER BY tanggal_efektif DESC,id DESC LIMIT 1');
     $q->execute([$tanggal]);
     $value = $q->fetchColumn();
-    return $value === false ? null : (float)$value;
+    return $value === false ? null : (string)$value;
 }
 
 function cutoffHarianSchemaAda(PDO $db): bool
 {
     $q = $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='teller_cutoff_harian' AND COLUMN_NAME IN ('shift','lpm','alasan_penolakan')");
+    return (int)$q->fetchColumn() === 3;
+}
+
+function cutoffHarianSaldoAwalSchemaAda(PDO $db): bool
+{
+    $q = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('kas_saldo_awal','kas_percobaan_arsip','kas_reset_harian_log')");
     return (int)$q->fetchColumn() === 3;
 }

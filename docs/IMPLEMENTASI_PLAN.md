@@ -4,6 +4,123 @@ Tanggal kajian: 25 November 2026
 Sumber kebutuhan: `PERBAIKAN DAN UPDATE SISTEM.pdf` (4 halaman)  
 Status: fitur utama sudah diimplementasikan dan diaudit pada 25 November 2026. Seluruh skema tambahan kini digabung ke `MIGRASI_UNIVERSAL.sql`; database lokal sudah menerapkan perubahan tersebut sebelum file migrasi terpisah dihapus. Status terverifikasi dan batas pekerjaan tersisa dijelaskan pada bagian **Hasil implementasi dan audit terbaru** di bawah.
 
+## Rencana Implementasi Cut Off Harian dan Penataan Saldo Kas — 2 Desember 2026
+
+### Tujuan dan keputusan yang sudah disepakati
+
+- Mulai pembukuan kas baru pada **Senin, 7 Desember 2026** (tanggal ini diturunkan dari percakapan 2 Desember; konfirmasi operasional terakhir tetap dicatat sebelum eksekusi).
+- Kas fisik **Rp1.000.000 tersedia** dan ditetapkan sebagai saldo pembukaan sekaligus acuan pembukuan.
+- Mutasi kas masa percobaan sebelum tanggal mulai dibersihkan agar tidak bercampur dengan pembukuan baru. Pembersihan dibatasi pada buku kas; data anggota, pinjaman, angsuran, simpanan, dan **sisa tagihan yang dinyatakan sudah akurat tetap dipertahankan**.
+- Cut off harian harus balance tepat **Rp0**. Saldo awal hari berikutnya bersumber dari kas fisik cut off terakhir yang **disetujui**.
+- Transfer ditampilkan dalam ringkasan transaksi tetapi tidak dihitung sebagai uang tunai di laci. Dashboard Admin (piutang, bunga, dan tambahan metrik lain) dikerjakan setelah cut off dan closing stabil; itu tahap terpisah.
+
+### Prinsip akuntansi dan definisi hitung
+
+Pisahkan **ringkasan aktivitas** dari **rekonsiliasi uang fisik**. Ringkasan aktivitas menampilkan angsuran masuk, simpanan masuk, pencairan pinjaman, penarikan simpanan, denda masuk, serta transaksi kas lain secara eksplisit. Total kas fisik dihitung dari arus kas tunai: saldo awal + penerimaan tunai − pengeluaran tunai. Pembayaran transfer dapat tetap muncul pada nilai angsuran/simpanan dan total penerimaan non-tunai tersendiri, tetapi harus dikeluarkan dari penerimaan uang laci. Denda yang sudah termasuk dalam nilai pembayaran angsuran tidak boleh dihitung ulang; kategori dan total harus disusun agar setiap rupiah hanya masuk satu komponen.
+
+Pencairan dihitung dari satu sumber transaksi yang otoritatif dan tercatat sebagai arus kas keluar pada tanggal pencairan. Jangan menjumlahkan baris buku kas dan tabel pinjaman untuk transaksi sama. Bila pencairan memang dibayar di luar laci kas koperasi, definisikan serta tampilkan sebagai sumber dana terpisah dan jangan kurangi kas fisik koperasi.
+
+### Tahapan implementasi
+
+#### Tahap 0 — Persiapan dan inventaris data
+
+1. Ambil backup database terverifikasi dan simpan di luar lokasi web; catat database, waktu, ukuran, dan cara pemulihan.
+2. Inventaris semua baris `kas` sebelum tanggal mulai: jenis, tanggal, jumlah, keterangan, `transaksi_id`, serta hubungan ke pembayaran angsuran, simpanan, pencairan, dan transaksi lain.
+3. Simpan rekap sebelum perubahan (jumlah baris dan total masuk/keluar per kategori) untuk bukti dan pembanding. Jangan mengubah tabel transaksi pinjaman/anggota.
+4. Buat skrip pembersihan yang spesifik, idempoten, memakai transaksi database dan prasyarat tanggal; hentikan bila cakupan baris tidak sesuai inventaris. Uji lebih dulu pada salinan database dan sediakan prosedur restore dari backup.
+5. Pastikan pada tanggal mulai tersedia uang fisik Rp1.000.000 dan tidak ada pembayaran/pengeluaran tanggal tersebut yang sudah tercatat sebelum saldo pembukaan dipasang.
+
+**Gerbang tahap:** backup dapat dipulihkan; cakupan penghapusan disetujui dan terbatas ke mutasi buku kas masa percobaan; dampak ke saldo pinjaman/simpanan dan sisa tagihan terbukti nihil.
+
+#### Tahap 1 — Saldo pembukaan Admin
+
+1. Tambahkan tindakan Admin khusus untuk mencatat saldo awal kas: tanggal efektif, nominal, alasan/catatan, pembuat, dan waktu pencatatan. Nominal awal yang disepakati Rp1.000.000.
+2. Catat saldo tersebut sebagai transaksi saldo awal yang dapat diaudit dan menjadi basis buku kas. Cegah saldo awal ganda untuk tanggal mulai; koreksi dilakukan melalui pembalikan/koreksi ter-audit, bukan edit atau hapus tanpa jejak.
+3. Pastikan laporan kas, dashboard saldo kas, dan saldo berjalan memakai definisi saldo awal yang sama serta tidak menghitung saldo pembukaan dua kali.
+4. Batasi perubahan saldo pembukaan ke Admin dan tampilkan sumber serta tanggalnya di halaman cut off.
+
+**Gerbang tahap:** saldo pembukaan Rp1.000.000 terlihat konsisten di buku kas, dashboard kas, dan form cut off; audit memuat pelaku, tanggal, serta catatan.
+
+#### Tahap 2 — Perbaikan ringkasan dan kalkulasi Cut Off
+
+1. Audit `cutoffHarianRingkasan()` beserta sumber pencatatan kas untuk setoran simpanan, angsuran, denda, transfer, penarikan, dan pencairan.
+2. Tetapkan pemetaan kategori yang tidak tumpang tindih. Baris yang tidak dikenal ditampilkan sebagai kas lain (masuk/keluar), bukan disembunyikan; setiap kategori menjelaskan jumlah transaksi dan nominal.
+3. Cocokkan tanggal berdasarkan tanggal buku kas/tanggal efektif transaksi yang konsisten, bukan campuran tanggal input dan tanggal transaksi tanpa aturan eksplisit.
+4. Pisahkan `total_masuk_tunai`, `total_masuk_transfer`, dan `total_keluar_tunai` pada sumber kalkulasi/snapshot. Pertahankan kompatibilitas tampilan ringkasan sambil menghindari transfer menggelembungkan kas fisik.
+5. Verifikasi sumber pencairan tunggal dan cegah hitung ganda antara `kas` dan `pinjaman`. Untuk transaksi pencairan historis/migrasi, tetapkan aturan tanggal serta pengecualian secara eksplisit.
+6. Rumus saldo seharusnya: **saldo awal + masuk tunai − keluar tunai**. Tampilkan nilai transfer sebagai informasi rekonsiliasi bank/non-tunai terpisah.
+7. Saldo awal baru mengambil `saldo_fisik` cut off sebelumnya dengan status `diterima`; jika belum ada, gunakan saldo pembukaan Admin Rp1.000.000. Cut off `terkirim` atau `ditolak` tidak boleh menjadi sumber saldo hari berikutnya.
+8. Pertahankan validasi selisih nol di server (bukan hanya browser), gunakan pembulatan mata uang konsisten, dan cegah perubahan transaksi yang merusak periode cut off yang sudah disetujui tanpa proses pembukaan/koreksi berotorisasi.
+
+**Gerbang tahap:** contoh hitung tunai, transfer, denda, pencairan, penarikan, kas lain, transaksi batal, dan pembayaran campuran menghasilkan saldo sistem yang sama dengan mutasi sumber tanpa duplikasi.
+
+#### Tahap 3 — Pembersihan buku kas percobaan dan aktivasi
+
+1. Setelah backup, uji restore, dan verifikasi salinan, jalankan pembersihan terbatas pada mutasi `kas` periode percobaan sebelum 7 Desember 2026 sesuai cakupan yang telah disepakati. Jangan menghapus tabel atau baris transaksi angsuran/simpanan/pinjaman/anggota.
+2. Tulis log eksekusi: pelaksana, waktu, rentang tanggal, jumlah baris, total masuk/keluar sebelum dan sesudah, serta ID/manifest yang terdampak. Bila aplikasi tidak memiliki audit penghapusan yang memadai, simpan manifest di luar tabel operasional sebelum menghapus.
+3. Catat saldo pembukaan Rp1.000.000 tepat pada tanggal efektif yang disepakati. Cocokkan dengan kas fisik sebelum menerima transaksi operasional.
+4. Aktifkan alur baru pada Teller dan Admin; transaksi tanggal mulai dan sesudahnya mengikuti sumber hitung yang sudah diperbaiki.
+5. Jangan menghapus atau mengubah sisa tagihan Rp30.486.665 maupun data pinjaman karena pemilik menyatakan angka sisa tagihan sudah akurat.
+
+**Gerbang tahap:** saldo awal sesuai uang fisik; saldo kas sistem setelah pembukaan Rp1.000.000; sisa tagihan serta saldo simpanan/pinjaman sebelum dan sesudah tetap sama.
+
+#### Tahap 4 — Operasi cut off dan kontrol harian
+
+1. Teller mencocokkan ringkasan kategori, rincian pecahan uang, dan bukti transfer sebelum mengirim cut off.
+2. Sistem menolak pengiriman bila selisih bukan Rp0 dan menunjukkan komponen sumber hitungan agar Teller dapat mencari transaksi penyebabnya.
+3. Admin/Bendahara meninjau dan menerima/menolak cut off dengan alasan. Hanya cut off yang diterima memajukan saldo awal.
+4. Koreksi setelah cut off disetujui dilakukan dengan otorisasi, alasan, dan audit trail. Hindari mengubah snapshot cut off lama secara diam-diam.
+5. Pantau setidaknya beberapa hari operasional: saldo awal + tunai masuk − tunai keluar, saldo fisik, transfer, dan dashboard kas harus bisa direkonsiliasi setiap hari.
+
+#### Tahap 5 — Penyesuaian Dashboard Admin setelah cut off stabil
+
+Tahap lanjutan terpisah: definisikan dan tampilkan piutang/pokok tersisa, bunga/keuntungan yang belum dibayar, serta metrik lain yang diminta pemilik. Gunakan definisi akuntansi yang disetujui dan jangan menyamakan piutang atau pendapatan bunga dengan kas tersedia. Sebelum implementasi, tentukan nama kartu, formula, sumber data, tanggal pengakuan, serta rekonsiliasi ke laporan pinjaman dan angsuran.
+
+### Rencana verifikasi
+
+Tambahkan/perluas pemeriksaan sesuai pola proyek yang ada. Ini daftar skenario rencana; bukan klaim bahwa tes sudah dijalankan.
+
+- Saldo awal Rp1.000.000 tanpa transaksi; hanya transfer masuk; transaksi tunai masuk; pengeluaran tunai; kombinasi masuk/keluar; saldo nol; dan beberapa hari berurutan.
+- Angsuran yang memuat pokok, bunga, dan denda: setiap nominal dihitung sekali; pembayaran tunai vs transfer; pembayaran campuran jika didukung.
+- Setoran simpanan, penarikan simpanan, pencairan baru, pencairan yang dibatalkan, transaksi kas lain, dan transaksi dengan tanggal input berbeda dari tanggal efektif.
+- Transaksi batal/koreksi agar tidak tetap masuk total; tidak ada hitung ganda dari `kas`, `pinjaman`, atau tabel pembayaran.
+- Cut off sebelumnya berstatus diterima/terkirim/ditolak; hanya status diterima yang diwariskan sebagai saldo awal.
+- Selisih kecil dan besar ditolak di server; nilai sama dengan kas fisik diterima; pengiriman ulang tidak membuat duplikasi.
+- Pembersihan diuji pada salinan DB, hanya mencakup periode dan tabel kas yang disetujui, idempoten, dan tidak mengubah saldo tagihan, transaksi simpanan, pinjaman, atau data anggota.
+- Rekonsiliasi dashboard kas, laporan kas, ekspor, ringkasan cut off, rincian uang fisik, serta hasil saldo setelah beberapa hari.
+- Migrasi dapat dijalankan pada skema bersih dan skema eksisting; backup dapat dipulihkan dan rollback operasional terdokumentasi.
+
+### Kriteria selesai dan rilis
+
+- Tanggal efektif dan nominal pembukaan Rp1.000.000 tercatat serta cocok dengan kas fisik.
+- Total ringkasan terpisah dengan benar antara tunai dan transfer; kategori tidak tumpang tindih; pencairan tidak ganda.
+- Cut off hanya terkirim pada selisih Rp0; saldo hari berikutnya berasal dari cut off terakhir yang diterima.
+- Mutasi kas percobaan dibersihkan sesuai cakupan dan ada manifest/backup; saldo pinjaman, simpanan, sisa tagihan, dan data anggota tidak berubah.
+- Dashboard/laporan kas sama dengan perhitungan manual pada skenario rekonsiliasi; perubahan dapat dipulihkan dari backup.
+- Admin/Bendahara menyetujui contoh hasil perhitungan dan Teller menyelesaikan simulasi alur harian sebelum dipakai operasional.
+- Fitur dashboard piutang/bunga ditandai sebagai pekerjaan lanjutan sampai formula dan sumber datanya disepakati.
+
+### File implementasi yang diperkirakan terdampak
+
+- `includes/cutoff_harian_helper.php`, `includes/cutoff_harian_page.php`, `admin/cutoff_harian.php`, `teller/cutoff_harian.php`
+- `includes/dashboard_helper.php`, `admin/dashboard.php`, `admin/laporan_kas.php`, serta laporan/export kas yang memakai saldo berjalan
+- `database/migrations/MIGRASI_UNIVERSAL.sql` bila dibutuhkan struktur saldo pembukaan atau audit
+- Skrip operasional pembersihan khusus di `database/fixtures/` atau direktori maintenance yang terdokumentasi; skrip wajib memiliki guard tanggal, backup, preview jumlah baris, dan konfirmasi cakupan sebelum eksekusi
+- Pemeriksaan terkait di `tests/`
+
+### Catatan progres implementasi — 2 Desember 2026
+
+- Sudah ditambahkan skema audit untuk saldo pembukaan, arsip mutasi kas masa percobaan, dan log reset satu kali.
+- Sudah ditambahkan halaman Admin `admin/saldo_awal_kas.php` untuk melihat pratinjau, mencatat referensi backup, mengonfirmasi kas fisik, mengarsipkan mutasi lama, dan memasang saldo Rp1.000.000 secara atomik pada tanggal mulai.
+- Kalkulasi Cut Off kini memisahkan transfer dari kas fisik, tidak menghitung saldo pembukaan sebagai penerimaan harian, mengambil pencairan dari satu sumber nominal, dan memblokir saldo hari berikutnya jika Cut Off terbaru belum disetujui atau ada aktivitas tanpa penutupan.
+- Persetujuan Admin memeriksa selisih nol dan urutan Cut Off; saldo awal tidak lagi bisa diketik bebas oleh Teller.
+- Saldo pembukaan tidak dikelompokkan sebagai setoran/pendapatan di ringkasan Dashboard Admin. Reset hanya bisa dijalankan pada atau sesudah tanggal efektif, sebelum ada mutasi/cut off operasional pada periode baru.
+- **Skema Cut Off sudah diterapkan ke database lokal pada 3 Desember 2026** dengan menjalankan empat statement DDL tambahan saja. Sengaja tidak menjalankan ulang keseluruhan `MIGRASI_UNIVERSAL.sql`, karena file itu juga memuat pembaruan data lama yang tidak diperlukan untuk pemasangan skema ini.
+- Backup sebelum migrasi: `backups/simkeusi_koperasi_db_before_cutoff_schema_20261203.sql` (1.025.108 byte). Verifikasi sebelum/sesudah DDL menunjukkan buku kas tetap 136 baris (masuk Rp72.057.100; keluar Rp4.250.000), 41 pinjaman dan sisa pokok Rp45.333.345 tetap sama; tabel Cut Off masih kosong.
+- Ketiga tabel baru terdeteksi menggunakan InnoDB dan pemeriksaan skema aplikasi lulus. **Belum ada mutasi kas yang diarsipkan/dihapus dan saldo pembukaan belum dicatat**; tindakan itu hanya dilakukan pada tanggal efektif setelah backup serta kas fisik Rp1.000.000 dikonfirmasi. Tanggal mulai tetap 7 Desember 2026 dari kesepakatan chat.
+
+Pembersihan kas adalah perubahan data operasional. Jalankan melalui halaman Admin hanya setelah backup penuh terbukti dapat dipulihkan, nominal kas fisik Rp1.000.000 tersedia, pratinjau cakupan cocok, dan tanggal mulai dipastikan. Tahap Dashboard Admin untuk piutang/bunga tetap pekerjaan terpisah setelah Cut Off dan closing berjalan.
+
 Catatan membaca dokumen: tabel dan tahapan awal merekam baseline serta rencana sebelum keputusan bisnis lengkap diterima. Keputusan yang sudah dikonfirmasi dan status hasil kerja di bagian akhir menjadi acuan terbaru.
 
 ## Tujuan dan batas rencana

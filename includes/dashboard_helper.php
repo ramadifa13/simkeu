@@ -526,7 +526,7 @@ if (!function_exists('dashboardLoadStaffData')) {
         // agar selaras setelah migrasiRekalkulasiKas / koreksi jumlah baris kas.
         $totalSetoran = (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(jumlah),0) FROM kas
             WHERE jenis = 'masuk' AND jumlah > 0
-              AND (keterangan = '' OR (keterangan NOT LIKE '%angsuran%' AND keterangan NOT LIKE '%migrasi%' AND keterangan NOT LIKE '%Waserda%'))");
+              AND (keterangan = '' OR (keterangan NOT LIKE '%angsuran%' AND keterangan NOT LIKE '%migrasi%' AND keterangan NOT LIKE '%Waserda%' AND keterangan NOT LIKE 'Saldo awal kas%'))");
         $totalAngsuranKas = (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(jumlah),0) FROM kas
             WHERE jenis = 'masuk' AND jumlah > 0
               AND (keterangan LIKE '%angsuran%' OR keterangan LIKE 'Pembayaran migrasi%')");

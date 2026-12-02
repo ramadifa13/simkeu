@@ -965,3 +965,52 @@ SET @cutoff_unique_date_sql = IF(@cutoff_unique_date_exists>0,
 PREPARE cutoff_unique_date_stmt FROM @cutoff_unique_date_sql;
 EXECUTE cutoff_unique_date_stmt;
 DEALLOCATE PREPARE cutoff_unique_date_stmt;
+
+-- Administrable opening cash and auditable archive for the trial-period cash reset.
+-- Archived rows are retained outside the active cash ledger; member/loan ledgers are untouched.
+CREATE TABLE IF NOT EXISTS `kas_saldo_awal` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `tanggal_efektif` DATE NOT NULL,
+  `nominal` DECIMAL(15,2) NOT NULL,
+  `kas_id` BIGINT NULL,
+  `catatan` VARCHAR(500) NOT NULL,
+  `dibuat_oleh` INT NOT NULL,
+  `dibuat_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_kas_saldo_awal_tanggal` (`tanggal_efektif`),
+  UNIQUE KEY `uniq_kas_saldo_awal_kas` (`kas_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `kas_percobaan_arsip` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `kas_id_asal` BIGINT NOT NULL,
+  `transaksi_id` BIGINT NULL,
+  `jenis` VARCHAR(30) NOT NULL,
+  `jumlah` DECIMAL(15,2) NOT NULL,
+  `saldo_sebelum` DECIMAL(15,2) NULL,
+  `saldo_sesudah` DECIMAL(15,2) NULL,
+  `keterangan` TEXT NULL,
+  `tanggal` DATETIME NULL,
+  `diarsipkan_oleh` INT NOT NULL,
+  `diarsipkan_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_kas_percobaan_asal` (`kas_id_asal`),
+  KEY `idx_kas_percobaan_tanggal` (`tanggal`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `kas_reset_harian_log` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `tanggal_mulai` DATE NOT NULL,
+  `jumlah_baris` INT NOT NULL DEFAULT 0,
+  `total_masuk` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_keluar` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `backup_referensi` VARCHAR(500) NOT NULL,
+  `catatan` VARCHAR(500) NOT NULL,
+  `dijalankan_oleh` INT NOT NULL,
+  `dijalankan_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_kas_reset_tanggal_mulai` (`tanggal_mulai`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE `kas_reset_harian_log`
+  ADD COLUMN IF NOT EXISTS `backup_referensi` VARCHAR(500) NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS `catatan` VARCHAR(500) NOT NULL DEFAULT '';

@@ -19,6 +19,8 @@ $defaultLpm = 'Minggu ke-' . min(5, (int)ceil((int)date('j', strtotime($tanggal)
 
 if (!cutoffHarianSchemaAda($db)) {
     $errorCutoff = 'Skema Cut Off Harian belum tersedia atau belum lengkap. Jalankan database/migrations/MIGRASI_UNIVERSAL.sql terlebih dahulu.';
+} elseif (!cutoffHarianSaldoAwalSchemaAda($db)) {
+    $errorCutoff = 'Skema saldo awal kas belum tersedia. Admin perlu menjalankan database/migrations/MIGRASI_UNIVERSAL.sql terlebih dahulu.';
 }
 
 $existing = null;
@@ -50,15 +52,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
         $lpm = trim((string)($_POST['lpm'] ?? ''));
         if ($shift === '' || mb_strlen($shift) > 80) throw new Exception('Isi shift kerja teller (maksimal 80 karakter).');
         if (!in_array($lpm, $lpmOptions, true)) throw new Exception('Pilih periode LPM yang valid.');
-        $rawOpening = trim((string)($_POST['saldo_awal'] ?? ''));
-        if ($saldoAwalSebelumnya !== null) {
-            $saldoAwal = $saldoAwalSebelumnya;
-        } else {
-            if ($rawOpening === '' || !preg_match('/^\d{1,12}(?:\.\d{1,2})?$/D',$rawOpening)) {
-                throw new Exception('Masukkan saldo modal awal kas pagi ini.');
-            }
-            $saldoAwal = (float)$rawOpening;
+        if ($saldoAwalSebelumnya === null) {
+            throw new Exception('Saldo awal belum tersedia atau Cut Off hari sebelumnya belum disetujui. Hubungi Admin/Bendahara.');
         }
+        $saldoAwal = $saldoAwalSebelumnya;
         $jumlahLembar = [];
         $uangFisik = 0.0;
         foreach ($denominasi as $nominal => $_label) {
@@ -90,6 +87,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
         $snapshot['nama_teller'] = (string)($_SESSION['nama_lengkap'] ?? 'Teller');
         $db->beginTransaction();
         $db->query('SELECT id FROM koperasi WHERE id=1 FOR UPDATE')->fetchColumn();
+        $saldoAwalTerkunci = cutoffHarianSaldoAwal($db,$tanggal);
+        if ($saldoAwalTerkunci === null || abs($saldoAwalTerkunci-$saldoAwal)>0.005) {
+            throw new Exception('Saldo awal berubah atau belum disetujui. Muat ulang halaman Cut Off sebelum mengirim.');
+        }
+        $saldoAwal = $saldoAwalTerkunci;
         $cek = $db->prepare('SELECT id,status FROM teller_cutoff_harian WHERE tanggal=? FOR UPDATE');
         $cek->execute([$tanggal]);
         $lockedCutoff = $cek->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -227,14 +229,13 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
                         <?php if ($saldoAwalSebelumnya !== null): ?>
                             <strong><?= formatRupiah($saldoAwalSebelumnya) ?><input type="hidden" name="saldo_awal" value="<?= number_format($saldoAwalSebelumnya,2,'.','') ?>"></strong>
                         <?php else: ?>
-                            <?php $saldoAwalRaw = trim((string)($nilaiForm['saldo_awal'] ?? '')); $saldoAwalFormatted = $saldoAwalRaw === '' ? '' : number_format((float)$saldoAwalRaw, 0, ',', '.'); ?>
-                            <span class="cutoff-opening-input"><span>Rp</span><input type="text" id="saldoAwalDisplay" inputmode="numeric" autocomplete="off" value="<?= htmlspecialchars($saldoAwalFormatted,ENT_QUOTES,'UTF-8') ?>" placeholder="Modal awal kas" aria-label="Saldo awal kas dalam Rupiah" required><input type="hidden" name="saldo_awal" id="saldoAwal" value="<?= htmlspecialchars($saldoAwalRaw,ENT_QUOTES,'UTF-8') ?>"></span>
+                            <strong class="text-danger">Belum tersedia</strong>
                         <?php endif; ?>
                     </label>
                     <div class="cutoff-row"><span>+ Total Masuk Hari Ini</span><strong id="totalMasuk"><?= formatRupiah((float)$ringkasan['total_masuk']) ?></strong></div>
                     <div class="cutoff-row cutoff-transfer"><span>− Transfer non-tunai · tidak berada di laci</span><strong id="totalTransfer">− <?= formatRupiah((float)$ringkasan['transfer_non_tunai']) ?></strong></div>
                     <div class="cutoff-row"><span>− Total Keluar Hari Ini</span><strong id="totalKeluar">− <?= formatRupiah((float)$ringkasan['total_keluar']) ?></strong></div>
-                    <div class="cutoff-row cutoff-highlight"><span>= Saldo Seharusnya di Laci (Sistem)</span><strong id="saldoSeharusnya" data-delta="<?= number_format((float)$ringkasan['saldo_kas_bersih'],2,'.','') ?>" data-opening="<?= $saldoAwalTampil===null?'':number_format($saldoAwalTampil,2,'.','') ?>"><?= formatRupiah($saldoSeharusnyaTampil) ?></strong></div>
+                    <div class="cutoff-row cutoff-highlight"><span>= Saldo Seharusnya di Laci (Sistem)</span><strong id="saldoSeharusnya" data-delta="<?= number_format((float)$ringkasan['saldo_kas_bersih'],2,'.','') ?>" data-opening="<?= $saldoAwalTampil===null?'':number_format($saldoAwalTampil,2,'.','') ?>"><?= $saldoAwalSebelumnya===null?'Menunggu saldo awal Admin':formatRupiah($saldoSeharusnyaTampil) ?></strong></div>
                     <div class="cutoff-row cutoff-highlight"><span>Kas Fisik di Laci (Dihitung Manual)</span><strong id="saldoFisik">Rp 0</strong></div>
                     <div class="cutoff-balance" id="cutoffBalance" aria-live="polite">Masukkan rincian uang fisik untuk memeriksa selisih.</div>
                 </div>
@@ -383,10 +384,12 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
     var total=0;
     inputs.forEach(function(input){var subtotal=(Number(input.dataset.denom||input.closest('.cutoff-row').querySelector('.js-subtotal').dataset.denom)||0)*(Number(input.value)||0);total+=subtotal;var out=input.closest('.cutoff-row').querySelector('.js-subtotal');if(out)out.textContent=rp(subtotal);});
     var coinAmount=Number(coins.value)||0;total+=coinAmount;var coinOut=document.getElementById('subtotalKecil');if(coinOut)coinOut.textContent=rp(coinAmount);
+    var hasOpening=expected.dataset.opening!=='';
     var open=opening?Number(opening.value||0):Number(expected.dataset.opening||0);
-    var due=open+Number(expected.dataset.delta||0);expected.textContent=rp(due);physical.textContent=rp(total);
-    var diff=Math.round((total-due)*100)/100;var ready=Math.abs(diff)<0.01&&checks.every(function(c){return c.checked;})&&(!opening||opening.value!=='');
-    if(Math.abs(diff)<0.01){balance.textContent='SELISIH: Rp 0 · BALANCE ✓ · SIAP KIRIM';balance.classList.add('is-balanced');balance.classList.remove('is-unbalanced');}
+    var due=open+Number(expected.dataset.delta||0);expected.textContent=hasOpening?rp(due):'Menunggu saldo awal Admin';physical.textContent=rp(total);
+    var diff=Math.round((total-due)*100)/100;var ready=hasOpening&&Math.abs(diff)<0.01&&checks.every(function(c){return c.checked;})&&(!opening||opening.value!=='');
+    if(!hasOpening){balance.textContent='Saldo awal belum ditetapkan Admin atau Cut Off sebelumnya belum disetujui.';balance.classList.add('is-unbalanced');balance.classList.remove('is-balanced');}
+    else if(Math.abs(diff)<0.01){balance.textContent='SELISIH: Rp 0 · BALANCE ✓ · SIAP KIRIM';balance.classList.add('is-balanced');balance.classList.remove('is-unbalanced');}
     else{balance.textContent='SELISIH: '+rp(Math.abs(diff))+(diff>0?' · LEBIH':' · KURANG')+' · KAS BELUM BALANCE';balance.classList.add('is-unbalanced');balance.classList.remove('is-balanced');}
     button.disabled=!ready;
   }
