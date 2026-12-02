@@ -375,7 +375,9 @@ function terapkanPembayaranAngsuran(PDO $db, int $pinjamanId, float $jumlah, int
         $db->exec("INSERT INTO jenis_simpanan(kode_jenis,nama_jenis,deskripsi,status) VALUES('ANG','Pembayaran Angsuran','Pembayaran angsuran pinjaman','aktif')");
         $jenisSimpanan = (int)$db->lastInsertId();
     }
-    $cekJenisSimpanan = $db->prepare("SELECT id FROM jenis_simpanan WHERE id=? AND status='aktif'");
+    // Jenis ANG adalah kategori jurnal sistem: tetap dapat dipakai untuk mencatat
+    // angsuran walau admin menonaktifkannya dari pilihan tabungan anggota.
+    $cekJenisSimpanan = $db->prepare("SELECT id FROM jenis_simpanan WHERE id=? AND (status='aktif' OR kode_jenis='ANG')");
     $cekJenisSimpanan->execute([(int)$jenisSimpanan]);
     if (!$cekJenisSimpanan->fetchColumn()) throw new InvalidArgumentException('Kategori simpanan tidak aktif atau tidak valid.');
     $ket = 'Pembayaran angsuran FIFO ' . $p['kode_pinjaman'] . ' (' . $kode . ')';
@@ -428,6 +430,11 @@ function batalkanPembayaranFIFO(PDO $db, int $pembayaranId, int $adminId, string
     $q->execute([$pembayaranId]);
     $b = $q->fetch(PDO::FETCH_ASSOC);
     if (!$b || empty($b['transaksi_id'])) throw new RuntimeException('Pembayaran FIFO tidak ditemukan atau tidak dapat dibatalkan.');
+    $qTabungan = $db->prepare("SELECT transaksi_id FROM layanan_pembayaran WHERE pembayaran_angsuran_id=? AND jenis='simpanan' AND dibatalkan_at IS NULL AND transaksi_id IS NOT NULL");
+    $qTabungan->execute([$pembayaranId]);
+    foreach ($qTabungan->fetchAll(PDO::FETCH_COLUMN) as $tabunganTransaksiId) {
+        batalkanTransaksiTabunganLayanan($db, (int)$tabunganTransaksiId, $alasan, $adminId);
+    }
     $t = $db->prepare('SELECT * FROM transaksi WHERE id=? FOR UPDATE');
     $t->execute([(int)$b['transaksi_id']]);
     $transaksi = $t->fetch(PDO::FETCH_ASSOC);
@@ -463,6 +470,29 @@ function batalkanPembayaranFIFO(PDO $db, int $pembayaranId, int $adminId, string
     $db->prepare("UPDATE pembayaran_angsuran SET status='ditolak',diverifikasi_oleh=?,diverifikasi_pada=NOW(),catatan=? WHERE id=?")->execute([$adminId, 'Dibatalkan Admin: ' . $alasan, $pembayaranId]);
     $db->prepare('INSERT INTO log_koreksi(transaksi_id,jumlah_lama,jumlah_baru,selisih,keterangan,user_id) VALUES(?,?,0,?,?,?)')->execute([$transaksi['id'], $jumlah, -$jumlah, 'Pembatalan pembayaran FIFO ' . $pembayaranId . ': ' . $alasan, $adminId]);
     layananAudit($db, (int)$b['pinjaman_id'], 'batalkan_pembayaran_fifo', 'Pembayaran ' . $pembayaranId . ' dibatalkan: ' . $alasan);
+}
+
+function batalkanTransaksiTabunganLayanan(PDO $db, int $transaksiId, string $alasan, int $userId): void
+{
+    $q = $db->prepare('SELECT * FROM transaksi WHERE id=? FOR UPDATE');
+    $q->execute([$transaksiId]);
+    $transaksi = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$transaksi || (float)$transaksi['jumlah'] <= 0) return;
+    if (function_exists('pastikanBulanBelumTerkunci')) pastikanBulanBelumTerkunci($db, $transaksi['tanggal_transaksi']);
+    $jumlah = (float)$transaksi['jumlah'];
+    $catatan = ' | DIBATALKAN BERSAMA ANGSURAN: ' . trim($alasan);
+    $db->prepare('UPDATE transaksi SET jumlah=0,saldo_sesudah=saldo_sesudah-?,keterangan=CONCAT(keterangan,?) WHERE id=?')->execute([$jumlah,$catatan,$transaksiId]);
+    $db->prepare('UPDATE simpanan SET saldo=GREATEST(0,saldo-?) WHERE anggota_id=? AND jenis_simpanan_id=?')->execute([$jumlah,$transaksi['anggota_id'],$transaksi['jenis_simpanan_id']]);
+    $qKas = $db->prepare('SELECT * FROM kas WHERE transaksi_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');
+    $qKas->execute([$transaksiId]);
+    $kas = $qKas->fetch(PDO::FETCH_ASSOC);
+    if ($kas) {
+        $db->prepare("UPDATE kas SET jumlah=0,saldo_sesudah=saldo_sebelum,keterangan=CONCAT(COALESCE(keterangan,''),?) WHERE id=?")->execute([$catatan,$kas['id']]);
+        $db->prepare('UPDATE kas SET saldo_sebelum=saldo_sebelum-?,saldo_sesudah=saldo_sesudah-? WHERE id>?')->execute([(float)$kas['jumlah'],(float)$kas['jumlah'],$kas['id']]);
+    }
+    $db->prepare('INSERT INTO log_koreksi(transaksi_id,jumlah_lama,jumlah_baru,selisih,keterangan,user_id) VALUES(?,?,0,?,?,?)')
+        ->execute([$transaksiId,$jumlah,-$jumlah,'Pembatalan tabungan yang digabung dengan angsuran: '.trim($alasan),$userId]);
+    $db->prepare('UPDATE layanan_pembayaran SET dibatalkan_at=NOW() WHERE transaksi_id=? AND dibatalkan_at IS NULL')->execute([$transaksiId]);
 }
 
 function prosesReschedulingPinjaman(PDO $db, int $pinjamanId, int $adminId, string $alasan, ?string $tanggalAksi = null): int

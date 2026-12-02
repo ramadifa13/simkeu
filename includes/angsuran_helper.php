@@ -129,6 +129,11 @@ if (!function_exists('batalkanPembayaranAngsuran')) {
             $db->prepare("UPDATE pinjaman SET $set WHERE id = ?")->execute([(float) $a['pokok'], $a['pinjaman_id']]);
             aktifkanKembaliAnggota($db, $a['anggota_id']);
             if (function_exists('layananSiap') && layananSiap($db)) {
+                $qTabungan = $db->prepare("SELECT transaksi_id FROM layanan_pembayaran WHERE angsuran_id=? AND jenis='simpanan' AND dibatalkan_at IS NULL AND transaksi_id IS NOT NULL");
+                $qTabungan->execute([$angsuran_id]);
+                foreach ($qTabungan->fetchAll(PDO::FETCH_COLUMN) as $tabunganTransaksiId) {
+                    batalkanTransaksiTabunganLayanan($db, (int)$tabunganTransaksiId, $alasan, (int)$user_id);
+                }
                 $db->prepare('UPDATE layanan_pembayaran SET dibatalkan_at=NOW() WHERE angsuran_id=? AND dibatalkan_at IS NULL')->execute([$angsuran_id]);
                 layananAudit($db,$a['pinjaman_id'],'batalkan_angsuran','Angsuran '.$angsuran_id.'; '.$alasan);
             }

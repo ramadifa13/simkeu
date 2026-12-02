@@ -256,6 +256,7 @@ INSERT IGNORE INTO layanan_pengaturan (id,wa_denda,wa_lunas) VALUES
  (1,'Yth {nama}, Anda telat {hari} hari, denda Rp {denda}. Mohon segera dibayar.',
  'Yth {nama}, Selamat pinjaman {norek} LUNAS. Silakan hubungi kantor untuk pengambilan jaminan.');
 ALTER TABLE layanan_pembayaran ADD COLUMN IF NOT EXISTS dibatalkan_at DATETIME NULL;
+ALTER TABLE layanan_pembayaran ADD COLUMN IF NOT EXISTS transaksi_id BIGINT(20) DEFAULT NULL;
 ALTER TABLE layanan_bayar_denda
  ADD COLUMN IF NOT EXISTS hari_telat INT NOT NULL DEFAULT 0,
  ADD COLUMN IF NOT EXISTS tarif DECIMAL(15,2) NOT NULL DEFAULT 0,

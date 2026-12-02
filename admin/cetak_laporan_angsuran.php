@@ -185,6 +185,28 @@ foreach ($pelunasanRows as $r) {
     $r['nama_simpanan'] = '-';
     $events[] = $r;
 }
+$qTabungan = "SELECT lp.angsuran_id,lp.pinjaman_id,lp.jumlah AS jumlah_bayar,lp.metode,t.tanggal_transaksi,t.keterangan AS keterangan_transaksi,
+                    a.angsuran_ke,
+                    CASE WHEN p.status='lunas' OR a.status='lunas' OR a.jumlah_terbayar>=a.jumlah_angsuran-0.005 THEN 'lunas'
+                         WHEN a.status='telat' OR a.tanggal_jatuh_tempo<CURDATE() THEN 'telat' ELSE a.status END AS status_angsuran,
+                    p.kode_pinjaman,p.sisa_pokok,p.anggota_id,p.bunga,ag.nama_lengkap,ag.kode_anggota,ag.rekening_bank,ag.alamat,
+                    jp.nama_jenis AS jenis_pinjaman,js.nama_jenis AS nama_simpanan
+             FROM layanan_pembayaran lp JOIN transaksi t ON t.id=lp.transaksi_id
+             JOIN angsuran a ON a.id=lp.angsuran_id JOIN pinjaman p ON p.id=lp.pinjaman_id
+             JOIN anggota ag ON ag.id=p.anggota_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id
+             JOIN jenis_simpanan js ON js.id=t.jenis_simpanan_id
+             WHERE lp.jenis='simpanan' AND lp.dibatalkan_at IS NULL AND t.jumlah>0 $whereSql
+             ORDER BY t.tanggal_transaksi,lp.id";
+$stmtTabungan = $db->prepare($qTabungan); $stmtTabungan->execute($bind); $tabunganRows = $stmtTabungan->fetchAll(PDO::FETCH_ASSOC);
+foreach ($tabunganRows as $r) {
+    $r['jenis_event'] = 'simpanan';
+    $r['tanggal_event'] = $r['tanggal_transaksi'];
+    $r['keterangan_event'] = 'Setoran tabungan - ' . $r['kode_pinjaman'];
+    $r['kredit_event'] = (float)$r['jumlah_bayar'];
+    $r['pokok_event'] = 0.0;
+    $r['metode'] = $r['metode'] ?? '';
+    $events[] = $r;
+}
 $allEvents = $events;
 $events = array_values(array_filter($events, static function ($r) use ($start_date, $end_date, $filter_status) {
     $date = substr((string)$r['tanggal_event'], 0, 10);
