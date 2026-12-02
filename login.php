@@ -65,11 +65,11 @@ $cssV = @filemtime(__DIR__ . '/assets/css/public-theme.css') ?: time();
             <svg class="lp-auth-art" viewBox="0 0 640 720" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
                 <circle cx="480" cy="160" r="110" stroke="rgba(255,255,255,.12)" stroke-width="2"/>
                 <circle cx="480" cy="160" r="68" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
-                <path d="M40 420c70-36 130-18 190 16s130 42 200 6 150-34 220 8" stroke="rgba(167,243,208,.3)" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M40 420c70-36 130-18 190 16s130 42 200 6 150-34 220 8" stroke="rgba(255,255,255,.2)" stroke-width="2.5" stroke-linecap="round"/>
                 <rect x="70" y="480" width="200" height="120" rx="24" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.14)"/>
-                <rect x="94" y="512" width="64" height="10" rx="5" fill="rgba(167,243,208,.55)"/>
+                <rect x="94" y="512" width="64" height="10" rx="5" fill="rgba(255,255,255,.3)"/>
                 <rect x="94" y="534" width="110" height="8" rx="4" fill="rgba(255,255,255,.28)"/>
-                <circle cx="230" cy="540" r="22" fill="rgba(45,212,191,.35)"/>
+                <circle cx="230" cy="540" r="22" fill="rgba(255,255,255,.18)"/>
             </svg>
         </div>
         <div class="lp-auth-panel-inner">

@@ -248,7 +248,7 @@ $pdf->Ln(2);
 
 // Header tabel dengan lebar fixed
 $pdf->SetFont('helvetica', 'B', 8);
-$pdf->SetFillColor(200, 220, 240);
+$pdf->SetFillColor(226, 237, 231);
 
 $col_no = 8;
 $col_kode = 20;
@@ -326,7 +326,7 @@ if (empty($transactions)) {
 } else {
     // Header tabel detail dengan lebar fixed
     $pdf->SetFont('helvetica', 'B', 7);
-    $pdf->SetFillColor(200, 220, 240);
+    $pdf->SetFillColor(226, 237, 231);
     
     $col_tgl = 15;
     $col_kode_trans = 22;

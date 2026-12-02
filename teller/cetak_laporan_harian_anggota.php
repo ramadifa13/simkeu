@@ -182,7 +182,7 @@ $headers = [
     ['Debet', 'Debit'],
     ['Saldo', 'Balance'],
 ];
-$pdf->SetFillColor(8, 78, 57);
+$pdf->SetFillColor(8, 66, 41);
 $pdf->SetTextColor(255, 255, 255);
 $pdf->SetFont('helvetica', 'B', 8);
 foreach ($headers as $i => $label) {

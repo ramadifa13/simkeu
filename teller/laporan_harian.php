@@ -7,6 +7,7 @@ if (!isTeller() && !isAdmin()) {
     header('Location: ../login.php');
     exit();
 }
+$laporanHarianExportPrefix = defined('SIMKEU_ADMIN_REPORT_WRAPPER') ? '../teller/' : '';
 
 $selected_date = $_GET['tanggal'] ?? date('Y-m-d');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $selected_date) || !strtotime($selected_date)) {
@@ -17,11 +18,11 @@ $next_date = date('Y-m-d', strtotime($selected_date . ' +1 day'));
 $is_today = $selected_date === date('Y-m-d');
 
 if (isset($_GET['export_pdf']) && (string) $_GET['export_pdf'] === '1') {
-    header('Location: cetak_laporan_harian.php?' . http_build_query(['tanggal' => $selected_date]));
+    header('Location: ' . $laporanHarianExportPrefix . 'cetak_laporan_harian.php?' . http_build_query(['tanggal' => $selected_date]));
     exit();
 }
 if (isset($_GET['export_excel']) && (string) $_GET['export_excel'] === '1') {
-    header('Location: export_excel_harian.php?' . http_build_query(['tanggal' => $selected_date]));
+    header('Location: ' . $laporanHarianExportPrefix . 'export_excel_harian.php?' . http_build_query(['tanggal' => $selected_date]));
     exit();
 }
 
@@ -359,7 +360,7 @@ $countKas = count($kas_transactions);
                                             <span class="ui-lhari-meta text-danger">incl. denda <?php echo formatRupiah($a['denda']); ?></span>
                                             <?php endif; ?>
                                         </td>
-                                        <td><a class="btn btn-sm btn-outline-danger" target="_blank" rel="noopener" href="cetak_laporan_harian_anggota.php?<?php echo htmlspecialchars(http_build_query(['tanggal'=>$selected_date,'anggota_id'=>(int)$a['anggota_id']])); ?>"><i class="ti ti-file-type-pdf me-1"></i>PDF</a></td>
+                                        <td><a class="btn btn-sm btn-outline-danger" target="_blank" rel="noopener" href="<?php echo htmlspecialchars($laporanHarianExportPrefix . 'cetak_laporan_harian_anggota.php', ENT_QUOTES, 'UTF-8'); ?>?<?php echo htmlspecialchars(http_build_query(['tanggal'=>$selected_date,'anggota_id'=>(int)$a['anggota_id']])); ?>"><i class="ti ti-file-type-pdf me-1"></i>PDF</a></td>
                                     </tr>
                                 <?php endforeach; ?>
                                 </tbody>

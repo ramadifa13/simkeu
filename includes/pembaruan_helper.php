@@ -350,7 +350,7 @@ function alokasiPembayaranFIFO(PDO $db, int $pinjamanId, float $jumlah): array
 }
 
 /** Catat setoran pokok+bunga secara FIFO dalam transaksi yang dibuka pemanggil. */
-function terapkanPembayaranAngsuran(PDO $db, int $pinjamanId, float $jumlah, int $userId, string $metode, string $jenis, ?int $pembayaranId = null, ?string $idempotencyKey = null): array
+function terapkanPembayaranAngsuran(PDO $db, int $pinjamanId, float $jumlah, int $userId, string $metode, string $jenis, ?int $pembayaranId = null, ?string $idempotencyKey = null, ?int $jenisSimpananPilihan = null): array
 {
     if (!$db->inTransaction()) throw new LogicException('Pembayaran harus dicatat di dalam transaksi.');
     if ($jumlah <= 0 || !in_array($metode, ['cash', 'transfer'], true) || !in_array($jenis, ['petugas', 'anggota'], true)) throw new InvalidArgumentException('Data pembayaran tidak valid.');
@@ -370,11 +370,14 @@ function terapkanPembayaranAngsuran(PDO $db, int $pinjamanId, float $jumlah, int
         if (!$q->fetchColumn()) throw new RuntimeException('Pengajuan transfer sudah diproses atau tidak cocok.');
         $db->prepare("UPDATE pembayaran_angsuran SET status='diterima',diverifikasi_oleh=?,diverifikasi_pada=NOW() WHERE id=?")->execute([$userId, $pembayaranId]);
     }
-    $jenisSimpanan = $db->query("SELECT id FROM jenis_simpanan WHERE kode_jenis='ANG' LIMIT 1")->fetchColumn();
+    $jenisSimpanan = $jenisSimpananPilihan ?: $db->query("SELECT id FROM jenis_simpanan WHERE kode_jenis='ANG' LIMIT 1")->fetchColumn();
     if (!$jenisSimpanan) {
         $db->exec("INSERT INTO jenis_simpanan(kode_jenis,nama_jenis,deskripsi,status) VALUES('ANG','Pembayaran Angsuran','Pembayaran angsuran pinjaman','aktif')");
         $jenisSimpanan = (int)$db->lastInsertId();
     }
+    $cekJenisSimpanan = $db->prepare("SELECT id FROM jenis_simpanan WHERE id=? AND status='aktif'");
+    $cekJenisSimpanan->execute([(int)$jenisSimpanan]);
+    if (!$cekJenisSimpanan->fetchColumn()) throw new InvalidArgumentException('Kategori simpanan tidak aktif atau tidak valid.');
     $ket = 'Pembayaran angsuran FIFO ' . $p['kode_pinjaman'] . ' (' . $kode . ')';
     $db->prepare("INSERT INTO transaksi(kode_transaksi,anggota_id,jenis_simpanan_id,jenis_transaksi,jumlah,saldo_sebelum,saldo_sesudah,keterangan,user_id,tanggal_transaksi) VALUES(?,?,?,'setoran',?,0,?,?,?,NOW())")
         ->execute([$kode, $p['anggota_id'], $jenisSimpanan, $jumlah, $jumlah, $ket, $userId]);

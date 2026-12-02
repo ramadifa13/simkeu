@@ -254,7 +254,7 @@ $pdf->Ln(2);
 
 // Tabel Ringkasan
 $pdf->SetFont('helvetica', 'B', 9);
-$pdf->SetFillColor(200, 220, 240);
+$pdf->SetFillColor(226, 237, 231);
 $pdf->Cell(10, 7, 'No', 1, 0, 'C', 1);
 $pdf->Cell(60, 7, 'Jenis Simpanan', 1, 0, 'C', 1);
 $pdf->Cell(40, 7, 'Jumlah Anggota', 1, 0, 'C', 1);
@@ -286,7 +286,7 @@ $pdf->Ln(2);
 
 // Tabel Detail
 $pdf->SetFont('helvetica', 'B', 8);
-$pdf->SetFillColor(200, 220, 240);
+$pdf->SetFillColor(226, 237, 231);
 $pdf->Cell(8, 7, 'No', 1, 0, 'C', 1);
 $pdf->Cell(20, 7, 'Kode', 1, 0, 'C', 1);
 $pdf->Cell(45, 7, 'Nama Anggota', 1, 0, 'C', 1);

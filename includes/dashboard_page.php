@@ -590,7 +590,7 @@ include __DIR__ . '/layout/shell_end.php';
       ],
       stroke: { width: [0, 3], curve: 'smooth' },
       fill: { type: ['solid', 'gradient'], gradient: { shadeIntensity: 1, opacityFrom: 0.35, opacityTo: 0.05, stops: [0, 90, 100] } },
-      colors: ['#6366f1', '#0ea5e9'],
+      colors: ['#084229', '#0ea5e9'],
       plotOptions: { bar: { columnWidth: '42%', borderRadius: 4 } },
       xaxis: { categories: labelsOf(tren.noa), labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: shortMonth } },
       yaxis: [
@@ -630,7 +630,7 @@ include __DIR__ . '/layout/shell_end.php';
         { name: 'Terbentuk', data: tren.denda.map(function (r) { return r.terbentuk; }) },
         { name: 'Tertagih', data: tren.denda.map(function (r) { return r.tertagih; }) }
       ],
-      colors: ['#ef4444', '#16a34a'],
+      colors: ['#ef4444', '#084229'],
       plotOptions: { bar: { borderRadius: 4, columnWidth: '55%' } },
       xaxis: { categories: labelsOf(tren.denda), labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: shortMonth } },
       yaxis: { labels: { style: { colors: '#94a3b8', fontSize: '11px' }, formatter: formatShortRp }, forceNiceScale: true, min: 0 },
@@ -683,7 +683,7 @@ include __DIR__ . '/layout/shell_end.php';
         stroke: { width: [0, 0, 3], curve: 'smooth' },
         markers: { size: [0, 0, 4], strokeWidth: 0 },
         plotOptions: { bar: { columnWidth: '48%', borderRadius: 4 } },
-        colors: ['#93c5fd', '#2563eb', '#16a34a'],
+        colors: ['#93c5fd', '#2563eb', '#084229'],
         dataLabels: { enabled: false },
         xaxis: { categories: labels, labels: { style: { colors: '#64748b' }, formatter: shortMonth } },
         yaxis: [
@@ -696,7 +696,7 @@ include __DIR__ . '/layout/shell_end.php';
           {
             opposite: true,
             seriesName: 'Pertumbuhan %',
-            title: { text: 'Pertumbuhan %', style: { color: '#16a34a' } },
+            title: { text: 'Pertumbuhan %', style: { color: '#084229' } },
             labels: { formatter: function (v) { return Number(v).toFixed(0) + '%'; } },
             min: 0,
             max: Math.max(30, Math.ceil(Math.max.apply(null, persen.concat([0])) / 5) * 5)

@@ -217,13 +217,13 @@ class PDF_DetailAnggota extends TCPDF {
         // Garis pembatas modern
         $this->SetY(38);
         $this->SetLineWidth(0.2);
-        $this->SetDrawColor(52, 152, 219); // Warna biru
+        $this->SetDrawColor(8, 66, 41); // Warna biru
         $this->Line(20, $this->GetY(), $this->getPageWidth() - 20, $this->GetY());
         
         // Garis tipis kedua
         $this->SetY(39);
         $this->SetLineWidth(0.1);
-        $this->SetDrawColor(200, 200, 200);
+        $this->SetDrawColor(226, 237, 231);
         $this->Line(20, $this->GetY(), $this->getPageWidth() - 20, $this->GetY());
         
         $this->SetY(45);
@@ -236,7 +236,7 @@ class PDF_DetailAnggota extends TCPDF {
         
         // Garis footer
         $this->SetLineWidth(0.2);
-        $this->SetDrawColor(52, 152, 219);
+        $this->SetDrawColor(8, 66, 41);
         $this->Line(20, $this->GetY(), $this->getPageWidth() - 20, $this->GetY());
         
         // Text footer
@@ -256,7 +256,7 @@ class PDF_DetailAnggota extends TCPDF {
         $this->Cell(0, 8, $title, 0, 1, 'L');
         
         $this->SetLineWidth(0.3);
-        $this->SetDrawColor(52, 152, 219);
+        $this->SetDrawColor(8, 66, 41);
         $this->Line(20, $this->GetY(), 60, $this->GetY());
         
         $this->SetTextColor(0, 0, 0);
@@ -283,7 +283,7 @@ $pdf->AddPage();
 // JUDUL LAPORAN
 // ============================================
 $pdf->SetFont('helvetica', 'B', 14);
-$pdf->SetTextColor(52, 152, 219);
+$pdf->SetTextColor(8, 66, 41);
 $pdf->Cell(0, 10, 'LAPORAN DETAIL ANGGOTA', 0, 1, 'C');
 $pdf->SetTextColor(0, 0, 0);
 $pdf->Ln(2);

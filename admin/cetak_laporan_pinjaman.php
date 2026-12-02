@@ -252,7 +252,7 @@ buatHeaderLaporan($pdf, $filter_anggota, $filter_jenis, $filter_status, $anggota
 
 // Tabel Pinjaman
 $pdf->SetFont('helvetica', 'B', 10);
-$pdf->SetFillColor(200, 220, 240);
+$pdf->SetFillColor(226, 237, 231);
 $pdf->Cell(10, 7, 'No', 1, 0, 'C', 1);
 $pdf->Cell(25, 7, 'Kode', 1, 0, 'C', 1);
 $pdf->Cell(40, 7, 'Nama Anggota', 1, 0, 'C', 1);

@@ -179,6 +179,7 @@ CREATE TABLE IF NOT EXISTS layanan_audit (
  KEY idx_audit_pinjaman(pinjaman_id), KEY idx_audit_user(user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ALTER TABLE koperasi ADD COLUMN IF NOT EXISTS qris_image VARCHAR(255) DEFAULT NULL;
+ALTER TABLE koperasi ADD COLUMN IF NOT EXISTS logo_pdf VARCHAR(255) DEFAULT NULL;
 CREATE TABLE IF NOT EXISTS layanan_laporan_macet (
  id INT AUTO_INCREMENT PRIMARY KEY, pinjaman_id INT NOT NULL, user_id INT NOT NULL,
  hari_telat INT NOT NULL, sisa_hutang DECIMAL(15,2) NOT NULL, catatan TEXT NOT NULL,

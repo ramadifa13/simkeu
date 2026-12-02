@@ -1,4 +1,4 @@
-.ui-lookup-page{--lookup-green:#07432a;--lookup-green-2:#08724e;--lookup-ink:#17211c;--lookup-muted:#6d7772;--lookup-line:#e0e9e3;max-width:1120px;margin-inline:auto;padding-bottom:2rem}
+.ui-lookup-page{--lookup-green:#084229;--lookup-green-2:#08724e;--lookup-ink:#17211c;--lookup-muted:#6d7772;--lookup-line:#e0e9e3;max-width:1120px;margin-inline:auto;padding-bottom:2rem}
 .ui-lookup-hero{position:relative;display:flex;align-items:center;gap:1rem;padding:1.35rem 1.5rem;color:#fff;background:linear-gradient(115deg,#06432d,#08714d);border-radius:20px 20px 0 0;overflow:hidden}
 .ui-lookup-hero:after{content:"";position:absolute;width:240px;height:240px;right:6%;top:-145px;border:1px solid rgba(255,255,255,.13);border-radius:50%;box-shadow:0 0 0 24px rgba(255,255,255,.035),0 0 0 48px rgba(255,255,255,.025);pointer-events:none}
 .ui-lookup-brand-icon{width:48px;height:48px;display:grid;place-items:center;flex:none;border:1px solid rgba(255,255,255,.2);border-radius:15px;background:rgba(255,255,255,.1);font-size:1.45rem}

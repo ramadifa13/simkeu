@@ -329,7 +329,7 @@ $pdf->Ln(10);
 
 // Table header (DENGAN KOLOM SPESIFIKASI)
 $pdf->SetFont('helvetica', 'B', 8);
-$pdf->SetFillColor(200, 200, 200);
+$pdf->SetFillColor(226, 237, 231);
 
 $col_no = 8;
 $col_tanggal = 25;
@@ -364,7 +364,7 @@ foreach ($filtered_transaksi as $t) {
     if ($pdf->GetY() > 180) {
         $pdf->AddPage();
         $pdf->SetFont('helvetica', 'B', 8);
-        $pdf->SetFillColor(200, 200, 200);
+        $pdf->SetFillColor(226, 237, 231);
         $pdf->Cell($col_no, 10, 'No', 1, 0, 'C', true);
         $pdf->Cell($col_tanggal, 10, 'Tanggal', 1, 0, 'C', true);
         $pdf->Cell($col_sumber, 10, 'Sumber', 1, 0, 'C', true);

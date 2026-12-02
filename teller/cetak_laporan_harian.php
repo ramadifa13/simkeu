@@ -294,7 +294,7 @@ $pdf->Cell(90, 7, 'Pengeluaran Kas: ' . formatRupiah($pengeluaran), 1, 1, 'L', 1
 
 // Baris 5 - Selisih
 $selisih_kas = $penerimaan - $pengeluaran;
-$pdf->SetFillColor(230, 230, 250);
+$pdf->SetFillColor(232, 241, 236);
 $pdf->Cell(90, 7, 'Selisih Kas: ' . formatRupiah($selisih_kas), 1, 0, 'L', 1);
 $pdf->Cell(90, 7, '', 1, 1, 'L', 1);
 
@@ -313,7 +313,7 @@ if (empty($transactions)) {
 } else {
     // Header tabel
     $pdf->SetFont('helvetica', 'B', 8);
-    $pdf->SetFillColor(200, 200, 200);
+    $pdf->SetFillColor(226, 237, 231);
     $pdf->Cell(20, 7, 'Waktu', 1, 0, 'C', 1);
     $pdf->Cell(25, 7, 'Kode', 1, 0, 'C', 1);
     $pdf->Cell(45, 7, 'Nama Anggota', 1, 0, 'C', 1);
@@ -351,7 +351,7 @@ if (empty($angsuran)) {
 } else {
     // Header tabel
     $pdf->SetFont('helvetica', 'B', 8);
-    $pdf->SetFillColor(200, 200, 200);
+    $pdf->SetFillColor(226, 237, 231);
     $pdf->Cell(13, 7, 'Waktu', 1, 0, 'C', 1);
     $pdf->Cell(19, 7, 'Tgl Bayar', 1, 0, 'C', 1);
     $pdf->Cell(19, 7, 'Jatuh Tempo', 1, 0, 'C', 1);
@@ -399,7 +399,7 @@ if (empty($kas_transactions)) {
 } else {
     // Header tabel
     $pdf->SetFont('helvetica', 'B', 8);
-    $pdf->SetFillColor(200, 200, 200);
+    $pdf->SetFillColor(226, 237, 231);
     $pdf->Cell(20, 7, 'Waktu', 1, 0, 'C', 1);
     $pdf->Cell(20, 7, 'Jenis', 1, 0, 'C', 1);
     $pdf->Cell(80, 7, 'Keterangan', 1, 0, 'C', 1);

@@ -66,7 +66,7 @@ $totalMenunggu = array_sum(array_map(static fn(array $r): float => (float) $r['j
     include __DIR__ . '/layout/assets.php'; ?>
     <style>
         .tf-admin {
-            --ta-green: #07432a;
+            --ta-green: #084229;
             --ta-ink: #172a21;
             --ta-muted: #64746b;
             color: var(--ta-ink);
@@ -82,9 +82,9 @@ $totalMenunggu = array_sum(array_map(static fn(array $r): float => (float) $r['j
             gap: 16px;
             padding: clamp(18px, 3vw, 28px);
             border-radius: 20px;
-            background: linear-gradient(120deg, #063b27, #07432a 66%, #0c6542);
+            background: linear-gradient(120deg, #063b27, #084229 66%, #0c6542);
             color: white;
-            box-shadow: 0 14px 32px #07432a20
+            box-shadow: 0 14px 32px #08422920
         }
 
         .tf-admin-hero:after {

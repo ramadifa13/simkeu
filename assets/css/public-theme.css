@@ -1,9 +1,9 @@
-﻿/* Halaman publik SIMKEU (login & beranda) — di atas Tabler + simkeu-theme.css */
+/* Halaman publik SIMKEU (login & beranda) — di atas Tabler + simkeu-theme.css */
 
 .brand-logo{
   display:inline-flex;width:100%;height:100%;position:relative;overflow:hidden;
   align-items:center;justify-content:center;border-radius:1rem;
-  background:#ccfbf1;color:#115e59;font-size:1.8rem;
+  background:#eaf2ed;color:#084229;font-size:1.8rem;
 }
 .brand-logo img{position:absolute;max-width:none}
 
@@ -14,12 +14,12 @@
   --lp-line:#d7e5df;
   --lp-bg:#f2f7f5;
   --lp-surface:#ffffff;
-  --lp-accent:#0f766e;
-  --lp-accent-deep:#115e59;
-  --lp-accent-soft:#ccfbf1;
-  --lp-hero-a:#0f3d38;
-  --lp-hero-b:#0f766e;
-  --lp-hero-c:#134e4a;
+  --lp-accent:#084229;
+  --lp-accent-deep:#084229;
+  --lp-accent-soft:#eaf2ed;
+  --lp-hero-a:#084229;
+  --lp-hero-b:#147A59;
+  --lp-hero-c:#084229;
   --lp-font-display:"Fraunces",Georgia,"Times New Roman",serif;
   --lp-font-body:"Manrope",system-ui,sans-serif;
   margin:0;min-height:100vh;
@@ -41,16 +41,16 @@
 .lp-auth-panel-bg{
   position:absolute;inset:0;z-index:0;
   background:
-    radial-gradient(800px 480px at 85% 10%, rgba(45,212,191,.28), transparent 58%),
-    radial-gradient(600px 420px at 5% 90%, rgba(15,118,110,.4), transparent 55%),
+    radial-gradient(800px 480px at 85% 10%, rgba(255,255,255,.12), transparent 58%),
+    radial-gradient(600px 420px at 5% 90%, rgba(0,0,0,.12), transparent 55%),
     linear-gradient(155deg, var(--lp-hero-a) 0%, var(--lp-hero-b) 48%, var(--lp-hero-c) 100%);
 }
 .lp-auth-glow{
   position:absolute;border-radius:50%;filter:blur(10px);
   animation:lp-drift 14s ease-in-out infinite;
 }
-.lp-auth-glow-a{width:22rem;height:22rem;right:-4rem;top:-3rem;background:rgba(94,234,212,.18)}
-.lp-auth-glow-b{width:18rem;height:18rem;left:-4rem;bottom:10%;background:rgba(204,251,241,.12);animation-delay:-4s}
+.lp-auth-glow-a{width:22rem;height:22rem;right:-4rem;top:-3rem;background:rgba(255,255,255,.12)}
+.lp-auth-glow-b{width:18rem;height:18rem;left:-4rem;bottom:10%;background:rgba(0,0,0,.1);animation-delay:-4s}
 .lp-auth-art{
   position:absolute;inset:auto 0 0 auto;width:min(70%,420px);height:auto;
   opacity:.85;pointer-events:none;animation:lp-drift 18s ease-in-out infinite reverse;
@@ -98,7 +98,7 @@
   display:flex;align-items:center;justify-content:center;
   padding:clamp(1.5rem,4vw,2.5rem) 1.25rem;
   background:
-    radial-gradient(520px 280px at 100% 0%, rgba(15,118,110,.08), transparent 60%),
+    radial-gradient(520px 280px at 100% 0%, rgba(8,66,41,.08), transparent 60%),
     var(--lp-bg);
 }
 .lp-auth-card{
@@ -144,8 +144,8 @@
   background:#fff;transition:border-color .2s,box-shadow .2s;
 }
 .lp-auth-input:focus-within{
-  border-color:#5eead4;
-  box-shadow:0 0 0 3px rgba(15,118,110,.12);
+  border-color:#084229;
+  box-shadow:0 0 0 3px rgba(8,66,41,.12);
 }
 .lp-auth-input > i{color:var(--lp-muted);font-size:1.15rem;flex:0 0 auto}
 .lp-auth-input input{
@@ -215,12 +215,12 @@
   --lp-line:#d7e5df;
   --lp-bg:#f2f7f5;
   --lp-surface:#ffffff;
-  --lp-accent:#0f766e;
-  --lp-accent-deep:#115e59;
-  --lp-accent-soft:#ccfbf1;
-  --lp-hero-a:#0f3d38;
-  --lp-hero-b:#0f766e;
-  --lp-hero-c:#134e4a;
+  --lp-accent:#084229;
+  --lp-accent-deep:#084229;
+  --lp-accent-soft:#eaf2ed;
+  --lp-hero-a:#084229;
+  --lp-hero-b:#147A59;
+  --lp-hero-c:#084229;
   --lp-font-display:"Fraunces",Georgia,"Times New Roman",serif;
   --lp-font-body:"Manrope",system-ui,sans-serif;
   margin:0;
@@ -237,7 +237,7 @@
 .sk-home a{text-decoration:none}
 .sk-home .brand-logo{
   width:2.4rem;height:2.4rem;border-radius:.7rem;
-  background:rgba(15,118,110,.12);color:var(--lp-accent-deep);font-size:1.25rem;
+  background:rgba(8,66,41,.12);color:var(--lp-accent-deep);font-size:1.25rem;
 }
 
 .lp-wrap{
@@ -267,7 +267,7 @@
 }
 .lp-nav.is-scrolled .lp-nav-brand{color:var(--lp-ink)}
 .lp-nav-brand .brand-logo{background:rgba(255,255,255,.16);color:#fff}
-.lp-nav.is-scrolled .lp-nav-brand .brand-logo{background:rgba(15,118,110,.12);color:var(--lp-accent-deep)}
+.lp-nav.is-scrolled .lp-nav-brand .brand-logo{background:rgba(8,66,41,.12);color:var(--lp-accent-deep)}
 .lp-nav-toggle{
   display:none;border:0;background:transparent;color:inherit;
   width:2.5rem;height:2.5rem;border-radius:.6rem;font-size:1.35rem;
@@ -300,8 +300,8 @@
 .lp-hero-visual{
   position:absolute;inset:0;z-index:0;
   background:
-    radial-gradient(900px 520px at 85% 15%, rgba(45,212,191,.28), transparent 58%),
-    radial-gradient(700px 480px at 10% 85%, rgba(15,118,110,.45), transparent 55%),
+    radial-gradient(900px 520px at 85% 15%, rgba(255,255,255,.12), transparent 58%),
+    radial-gradient(700px 480px at 10% 85%, rgba(0,0,0,.12), transparent 55%),
     linear-gradient(155deg, var(--lp-hero-a) 0%, var(--lp-hero-b) 48%, var(--lp-hero-c) 100%);
 }
 .lp-hero-glow{
@@ -310,11 +310,11 @@
 }
 .lp-hero-glow-a{
   width:28rem;height:28rem;right:-6rem;top:-4rem;
-  background:rgba(94,234,212,.18);
+  background:rgba(255,255,255,.12);
 }
 .lp-hero-glow-b{
   width:22rem;height:22rem;left:-5rem;bottom:8%;
-  background:rgba(204,251,241,.12);
+  background:rgba(0,0,0,.1);
   animation-delay:-4s;
 }
 @keyframes lp-drift{
@@ -434,7 +434,7 @@
 .lp-contact{
   padding:4.5rem 0;
   background:
-    radial-gradient(700px 360px at 90% 0%, rgba(45,212,191,.2), transparent 55%),
+    radial-gradient(700px 360px at 90% 0%, rgba(255,255,255,.1), transparent 55%),
     linear-gradient(160deg, var(--lp-hero-a), var(--lp-hero-c));
   color:#ecfdf5;
 }

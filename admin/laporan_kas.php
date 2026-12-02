@@ -517,14 +517,14 @@ $periodeLabel = (empty($start_date) && empty($end_date))
                     datasets: [{
                         label: 'Saldo Kas',
                         data: <?php echo json_encode($chart_data); ?>,
-                        borderColor: '#0f766e',
+                        borderColor: '#084229',
                         backgroundColor: 'rgba(15, 118, 110, 0.12)',
                         borderWidth: 2,
                         tension: 0.3,
                         fill: true,
                         pointBackgroundColor: function (context) {
                             var value = context.dataset.data[context.dataIndex];
-                            return value >= 0 ? '#15803d' : '#b91c1c';
+                            return value >= 0 ? '#084229' : '#b91c1c';
                         },
                         pointRadius: 3,
                         pointHoverRadius: 5

@@ -124,12 +124,12 @@ $jsV = @filemtime(__DIR__ . '/assets/js/public-home.js') ?: time();
                 <circle cx="720" cy="180" r="90" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
                 <circle cx="160" cy="520" r="120" stroke="rgba(255,255,255,.1)" stroke-width="2"/>
                 <path d="M80 420c80-40 140-20 200 20s140 50 220 10 160-40 240 10" stroke="rgba(255,255,255,.16)" stroke-width="2" stroke-linecap="round"/>
-                <path d="M120 480c70-30 130-10 180 18s120 40 190 8 140-28 210 12" stroke="rgba(167,243,208,.28)" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M120 480c70-30 130-10 180 18s120 40 190 8 140-28 210 12" stroke="rgba(255,255,255,.2)" stroke-width="2.5" stroke-linecap="round"/>
                 <rect x="520" y="360" width="220" height="140" rx="28" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.16)"/>
-                <rect x="545" y="395" width="70" height="12" rx="6" fill="rgba(167,243,208,.55)"/>
+                <rect x="545" y="395" width="70" height="12" rx="6" fill="rgba(255,255,255,.3)"/>
                 <rect x="545" y="420" width="120" height="10" rx="5" fill="rgba(255,255,255,.28)"/>
                 <rect x="545" y="445" width="95" height="10" rx="5" fill="rgba(255,255,255,.18)"/>
-                <circle cx="700" cy="430" r="28" fill="rgba(45,212,191,.35)"/>
+                <circle cx="700" cy="430" r="28" fill="rgba(255,255,255,.18)"/>
                 <path d="M688 430h24M700 418v24" stroke="#ecfdf5" stroke-width="3" stroke-linecap="round"/>
             </svg>
         </div>

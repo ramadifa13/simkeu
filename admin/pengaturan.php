@@ -146,6 +146,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_logo'])) {
     exit();
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_logo_pdf'])) {
+    try {
+        layananValidasiToken();
+        $logo = validasiFotoUpload('logo_pdf', 'Logo khusus PDF', null, true);
+        $upload_dir = pastikanFolderUpload('logo') . DIRECTORY_SEPARATOR;
+        $filename = 'logo_pdf_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $logo['ext'];
+        $upload_path = $upload_dir . $filename;
+        if (!kompresDanSimpanGambar($logo['tmp'], $upload_path, $logo['ext'])) {
+            throw new Exception('Logo khusus PDF gagal disimpan.');
+        }
+        $filename = basename($upload_path);
+        if (!is_file($upload_path)) throw new Exception('File logo PDF tidak tersimpan di server.');
+
+        $profilSebelum = $db->query('SELECT nama,alamat,telepon,email,rekening_bank,logo_pdf FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: [];
+        $db->prepare('INSERT INTO koperasi (id, nama, alamat, telepon, email, rekening_bank, logo_pdf) VALUES (1, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE logo_pdf=VALUES(logo_pdf)')
+            ->execute([$profilSebelum['nama'] ?? APP_NAME, $profilSebelum['alamat'] ?? '', $profilSebelum['telepon'] ?? '', $profilSebelum['email'] ?? '', $profilSebelum['rekening_bank'] ?? '', $filename]);
+        $old = (string)($profilSebelum['logo_pdf'] ?? '');
+        if ($old !== '' && basename($old) !== $filename && is_file($upload_dir . basename($old))) @unlink($upload_dir . basename($old));
+        $_SESSION['success'] = 'Logo khusus PDF berhasil diperbarui.';
+    } catch (Throwable $e) {
+        $_SESSION['error'] = 'Gagal mengunggah logo khusus PDF: ' . $e->getMessage();
+    }
+    header('Location: pengaturan.php');
+    exit();
+}
+
 // Handle password change
 if ($_POST && isset($_POST['change_password'])) {
     $current_password = $_POST['current_password'];
@@ -206,7 +232,8 @@ if (!$koperasi) {
         'telepon' => '',
         'email' => '',
         'rekening_bank' => '',
-        'logo' => null
+        'logo' => null,
+        'logo_pdf' => null
     ];
 }
 
@@ -232,6 +259,8 @@ $admin = $admin_stmt->fetch(PDO::FETCH_ASSOC);
 
 $logoPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logo' . DIRECTORY_SEPARATOR . basename((string)($koperasi['logo'] ?? ''));
 $logoAda = !empty($koperasi['logo']) && is_file($logoPath);
+$logoPdfPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logo' . DIRECTORY_SEPARATOR . basename((string)($koperasi['logo_pdf'] ?? ''));
+$logoPdfAda = !empty($koperasi['logo_pdf']) && is_file($logoPdfPath);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -405,6 +434,22 @@ $logoAda = !empty($koperasi['logo']) && is_file($logoPath);
                                     <button type="submit" class="btn btn-primary w-100">
                                         <i class="ti ti-upload me-1" aria-hidden="true"></i>Upload logo
                                     </button>
+                                </form>
+                                <hr>
+                                <div class="ui-set-logo-preview">
+                                    <?php if ($logoPdfAda): ?>
+                                    <img src="../uploads/logo/<?php echo rawurlencode(basename((string)$koperasi['logo_pdf'])); ?>?v=<?php echo (int)@filemtime($logoPdfPath); ?>" alt="Logo khusus PDF">
+                                    <small>Logo khusus PDF saat ini</small>
+                                    <?php else: ?>
+                                    <div class="ui-set-logo-empty"><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>Belum ada logo khusus PDF</span></div>
+                                    <?php endif; ?>
+                                </div>
+                                <form method="POST" enctype="multipart/form-data" action="pengaturan.php" class="mt-3"><?php echo layananToken(); ?>
+                                    <input type="hidden" name="upload_logo_pdf" value="1">
+                                    <label class="form-label" for="kop_logo_pdf">Logo untuk laporan PDF</label>
+                                    <input type="file" id="kop_logo_pdf" name="logo_pdf" class="form-control" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required>
+                                    <div class="form-text mb-3">Logo ini hanya digunakan pada PDF laporan, terpisah dari logo aplikasi.</div>
+                                    <button type="submit" class="btn btn-outline-primary w-100"><i class="ti ti-upload me-1" aria-hidden="true"></i>Simpan logo PDF</button>
                                 </form>
                             </div>
                         </div>

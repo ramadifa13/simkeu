@@ -247,14 +247,14 @@ if (isset($_GET['action']) && $_GET['action'] == 'pdf') {
             text-align: center;
         }
         .info-card {
-            background: #087f83;
+            background: #084229;
             color: white;
             border-radius: 10px;
             padding: 15px;
             margin-bottom: 20px;
         }
         .badge-deposito { background-color: #f39c12; color: white; }
-        .badge-haji { background-color: #087f83; color: white; }
+        .badge-haji { background-color: #084229; color: white; }
         .badge-umroh { background-color: #1abc9c; color: white; }
         .stat-card {
             background: white;

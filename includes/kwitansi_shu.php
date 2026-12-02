@@ -245,7 +245,7 @@ if (isset($_GET['pdf'])) {
             </div>
             <div style="text-align:right">
                 <span>Status</span>
-                <strong style="font-size:1rem;color:#15803d;">Lunas dibayar</strong>
+                <strong style="font-size:1rem;color:#084229;">Lunas dibayar</strong>
             </div>
         </div>
 

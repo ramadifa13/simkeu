@@ -100,7 +100,7 @@ function simkeu_menu_for_role(string $role): array
                 'title' => 'Laporan', 'icon' => 'ti ti-chart-bar',
                 'pages' => ['laporan_harian.php', 'laporan_simpanan.php', 'laporan_transaksi.php', 'laporan_kas.php', 'laporan_pinjaman.php', 'laporan_angsuran.php', 'laporan_lunas.php', 'laporan_denda.php', 'closing_angsuran.php', 'closing_keuangan.php', 'laporan_laba.php'],
                 'children' => [
-                    ['title' => 'Harian', 'icon' => 'ti ti-calendar-stats', 'href' => '../teller/laporan_harian.php', 'pages' => ['laporan_harian.php']],
+                    ['title' => 'Harian', 'icon' => 'ti ti-calendar-stats', 'href' => 'laporan_harian.php', 'pages' => ['laporan_harian.php']],
                     ['title' => 'Simpanan', 'icon' => 'ti ti-pig-money', 'href' => 'laporan_simpanan.php', 'pages' => ['laporan_simpanan.php']],
                     ['title' => 'Pinjaman', 'icon' => 'ti ti-report-money', 'href' => 'laporan_pinjaman.php', 'pages' => ['laporan_pinjaman.php']],
                     ['title' => 'Angsuran', 'icon' => 'ti ti-calendar-due', 'href' => 'laporan_angsuran.php', 'pages' => ['laporan_angsuran.php']],

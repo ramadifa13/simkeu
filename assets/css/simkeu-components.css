@@ -1,5 +1,5 @@
 /* Komponen interaktif SIMKEU (toast, combobox, menu aksi, viewer gambar, panel layanan/SHU). Diekstrak dari app-ui.css lama. */
-:root{--ui-ink:#1e293b;--ui-muted:#64748b;--ui-primary:#4338ca;--ui-bg:#f4f6fb;--ui-line:#e5e9f2;--ui-radius:10px;--ui-space-1:4px;--ui-space-2:8px;--ui-space-3:12px;--ui-space-4:16px;--ui-card-pad:14px;--ui-stat-min-h:92px}
+:root{--ui-ink:#1e293b;--ui-muted:#64748b;--ui-primary:#084229;--ui-bg:#f4f6fb;--ui-line:#e5e9f2;--ui-radius:10px;--ui-space-1:4px;--ui-space-2:8px;--ui-space-3:12px;--ui-space-4:16px;--ui-card-pad:14px;--ui-stat-min-h:92px}
 .ui-scroll-hint { font-size:11px; color:var(--ui-muted); margin:7px 0 14px; display:none }
 .ui-scroll-hint.is-visible { display:block }
 .ui-skip { position:fixed; top:4px; left:4px; z-index:2000; background:#fff; padding:10px; transform:translateY(-160%) }
@@ -14,7 +14,7 @@
 .ui-members-table td:nth-child(4) { min-width:145px }
 .service-section { margin: 24px 0; }
 .service-heading { justify-content: space-between; gap: 16px; }
-.service-eyebrow { display: block; color: #4338ca; font-size: 10px; letter-spacing: 1px; font-weight: 700; margin-bottom: 6px; }
+.service-eyebrow { display: block; color: #084229; font-size: 10px; letter-spacing: 1px; font-weight: 700; margin-bottom: 6px; }
 .service-heading p { font-size: 13px; }
 .service-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border: 1px solid var(--ui-line); border-radius: 11px; background: #fafcfd; }
 .service-metrics>div { padding: 20px; border-right: 1px solid var(--ui-line); min-width: 0; }
@@ -453,7 +453,7 @@ main.col-md-9 .service-pending { min-width:0;overflow:hidden }
 .shu-filter>label { flex:1;min-width:150px }
 .shu-filter>button { flex-shrink:0 }
 .shu-create summary { cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:14px }
-.shu-create summary:after { content:'+';color:#4338ca;margin-left:auto }
+.shu-create summary:after { content:'+';color:#084229;margin-left:auto }
 .shu-create summary::-webkit-details-marker { display:none }
 .shu-allocation-read { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px }
 .shu-allocation-read>div { padding:14px;background:#f5f9f8;border-radius:10px;border:1px solid #e5edeb }
@@ -517,7 +517,7 @@ main table.ui-data-table td.ui-cell-prose { max-width:none }
 .ui-combobox-input::-webkit-search-cancel-button { cursor:pointer }
 .ui-combobox-input:focus { border-color:#168f93!important;box-shadow:0 0 0 3px rgba(8,127,131,.12)!important }
 .ui-combobox-toggle { position:absolute;right:1px;top:1px;bottom:1px;width:34px;height:auto;border:0;border-left:1px solid #e0e8ec;border-radius:0 7px 7px 0;background:#fff;color:#607985;display:grid;place-items:center;z-index:2;padding:0;font-size:11px;line-height:1 }
-.ui-combobox-toggle:hover { background:#eaf4f4;color:#4338ca }
+.ui-combobox-toggle:hover { background:#eaf4f4;color:#084229 }
 .ui-combobox-toggle:focus-visible { outline:2px solid #168f93;outline-offset:-2px }
 .ui-combobox-list,
 .ui-combobox-list.ui-combobox-list-open { z-index:2000;max-height:min(270px,42vh);overflow:auto;padding:6px;background:#fff;border:1px solid #cbdce1;border-radius:10px;box-shadow:0 16px 36px rgba(20,58,72,.18);box-sizing:border-box }
@@ -540,8 +540,8 @@ body > .ui-combobox-list.ui-combobox-list-open { position:fixed;margin:0 }
 .btn.ui-action:hover { transform:translateY(-1px);box-shadow:0 5px 12px rgba(25,55,66,.14)!important }
 .btn.ui-action:active { transform:translateY(0);box-shadow:none!important }
 .ui-action-primary,
-.ui-action-pay { background:#4338ca!important;border-color:#4338ca!important;color:#fff!important }
-.ui-action-pay { background:#12815d!important;border-color:#12815d!important }
+.ui-action-pay { background:#084229!important;border-color:#084229!important;color:#fff!important }
+.ui-action-pay { background:#084229!important;border-color:#084229!important }
 .ui-action-view { background:#eef3ff!important;border-color:#adc0ed!important;color:#345aa5!important }
 .ui-action-edit { background:#fff7df!important;border-color:#edca67!important;color:#775713!important }
 .ui-action-print { background:#f1f4f6!important;border-color:#aebcc4!important;color:#334f5c!important }
@@ -609,7 +609,7 @@ body>.ui-combobox-list { max-height:min(220px,40vh) }
 .ui-notification-list a[data-notif-key="pelunasan_dini"] .ui-notification-icon,
 .ui-notification-list a[data-notif-key="pelunasan_disetujui"] .ui-notification-icon { background:#e9f7ed;color:#24804a }
 @keyframes ui-bell-ring {0%,100%{transform:rotate(0)}20%{transform:rotate(13deg)}40%{transform:rotate(-11deg)}60%{transform:rotate(8deg)}80%{transform:rotate(-5deg)}}
-.ui-loan-open { display:block;margin-top:7px;color:#4338ca;font-size:11px;font-weight:700;text-align:right }
+.ui-loan-open { display:block;margin-top:7px;color:#084229;font-size:11px;font-weight:700;text-align:right }
 .ui-loan-open i { font-size:10px;margin-right:3px }
 .ui-loan-progress-label { white-space:nowrap }
 .ui-loan-search-empty { border:1px dashed #cbdde0;border-radius:12px;background:#f8fbfb;font-size:12px }
@@ -646,14 +646,14 @@ body.ui-image-viewer-open { overflow:hidden }
 .ui-loan-list { gap:8px;background:transparent;border:0 }
 .ui-loan-list>a.list-group-item { position:relative;overflow:hidden;border:1px solid #dbe7ea!important;border-radius:13px!important;background:#fff;box-shadow:0 3px 12px rgba(28,72,84,.05);transition:.18s ease }
 .ui-loan-list>a.list-group-item:hover { border-color:#8cc9c8!important;box-shadow:0 7px 18px rgba(28,72,84,.1);transform:translateY(-1px) }
-.ui-loan-list>a.list-group-item.active { border-color:#4338ca!important;background:linear-gradient(135deg,#4338ca,#3730a3);box-shadow:0 8px 20px rgba(8,127,131,.2) }
+.ui-loan-list>a.list-group-item.active { border-color:#084229!important;background:linear-gradient(135deg,#084229,#084229);box-shadow:0 8px 20px rgba(8,127,131,.2) }
 .ui-loan-member { display:flex;align-items:center;flex-wrap:wrap;gap:5px;color:#294955 }
 .ui-loan-member strong { font-size:13px }
 .ui-loan-member small { color:#80939b;font-size:11px }
 .ui-loan-list>a.active .ui-loan-member small { color:#d7eeee }
 .ui-loan-list>a.list-group-item:has(+.ui-loan-action) { margin-bottom:0!important;border-radius:13px 13px 0 0!important }
 .ui-loan-list>.ui-loan-action { height:42px;position:relative;z-index:2;margin:0!important;border:1px solid #dbe7ea!important;border-top:0!important;border-radius:0 0 13px 13px!important;background:#f7fbfb!important;padding:5px 12px!important;text-align:right }
-.ui-loan-action .btn { position:static;border-color:#4338ca;background:#4338ca;color:#fff;border-radius:8px!important;box-shadow:0 3px 8px rgba(8,127,131,.16);font-size:11px }
+.ui-loan-action .btn { position:static;border-color:#084229;background:#084229;color:#fff;border-radius:8px!important;box-shadow:0 3px 8px rgba(8,127,131,.16);font-size:11px }
 .ui-loan-action .btn:hover { border-color:#075e61;background:#075e61;color:#fff }
 .ui-loan-filters,
 .ui-loan-days { padding:5px;background:#f5f9fa;border:1px solid #e1ecee;border-radius:12px }
@@ -669,9 +669,9 @@ body.ui-image-viewer-open { overflow:hidden }
 .ui-search-control { position:relative }
 .ui-search-control>i { position:absolute;z-index:2;top:50%;left:13px;color:#7a929b;transform:translateY(-50%) }
 .ui-search-control .form-control { padding-left:38px;padding-right:42px;border-radius:10px;background:#fff }
-.ui-search-control .form-control:focus { border-color:#4338ca;box-shadow:0 0 0 3px rgba(8,127,131,.12) }
+.ui-search-control .form-control:focus { border-color:#084229;box-shadow:0 0 0 3px rgba(8,127,131,.12) }
 .ui-search-clear { position:absolute;top:50%;right:8px;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:#edf5f5;color:#53717a;transform:translateY(-50%) }
-.ui-search-clear:hover { background:#dceeed;color:#4338ca }
+.ui-search-clear:hover { background:#dceeed;color:#084229 }
 .ui-action-menu .ui-action-toggle { width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px }
 .ui-action-menu .dropdown-menu,
 .action-menu.dropdown-menu,
@@ -687,7 +687,7 @@ body > .dropdown-menu.ui-action-menu-open .ui-action-item { display:flex!importa
 .ui-action-menu .ui-action-item:hover,
 .action-menu .dropdown-item:hover,
 body > .dropdown-menu.ui-action-menu-open .dropdown-item:hover,
-body > .dropdown-menu.ui-action-menu-open .ui-action-item:hover { background:#eef6f7!important; color:#4338ca!important }
+body > .dropdown-menu.ui-action-menu-open .ui-action-item:hover { background:#eef6f7!important; color:#084229!important }
 .ui-action-menu .dropdown-item.text-danger,
 .ui-action-menu .ui-action-item.text-danger,
 body > .dropdown-menu.ui-action-menu-open .text-danger { color:#c0392b!important }
@@ -842,7 +842,7 @@ td:has(> .ui-action-menu) { overflow:visible;position:relative;z-index:2 }
 .btn-outline-warning.service-action-trigger .service-action-icon { background:#fff6e5;color:#a06b12 }
 .btn-outline-success.service-action-trigger .service-action-icon { background:#e7f6ee;color:#187a52 }
 .btn-outline-danger.service-action-trigger .service-action-icon { background:#fceced;color:#b33a4c }
-.btn-outline-primary.service-action-trigger .service-action-icon { background:#e7f2f7;color:#1a6b84 }
+.btn-outline-primary.service-action-trigger .service-action-icon { background:#e7f2f7;color:#084229 }
 @media(max-width:575.98px) {
 .service-workflow-actions { grid-template-columns:1fr }
 }

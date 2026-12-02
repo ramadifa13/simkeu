@@ -19,6 +19,7 @@ require_can_page(basename(str_replace('\\', '/', $_SERVER['SCRIPT_FILENAME'] ?? 
 
 $angsuranMode = $angsuranMode ?? 'list';
 $page_title = $angsuranMode === 'rescheduling' ? 'Angsuran Rescheduling' : 'Pembayaran Angsuran';
+$kategoriSimpananAngsuran = $db->query("SELECT id, nama_jenis FROM jenis_simpanan WHERE status='aktif' ORDER BY nama_jenis")->fetchAll(PDO::FETCH_ASSOC);
 $routeAngsuran = $angsuranMode === 'rescheduling' ? 'angsuran_rescheduling.php' : 'angsuran.php';
 $routeKembaliDetail = $angsuranMode === 'detail' && ($_GET['mode'] ?? '') === 'rescheduling'
     ? 'angsuran_rescheduling.php'
@@ -56,7 +57,7 @@ function normalisasiTanggalProsesAngsuran(?string $input): string {
     return $tgl;
 }
 
-function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $metode, int $user_id, ?string $tanggal_proses = null, ?float $jumlahInput = null, ?string $idempotencyKey = null): array {
+function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $metode, int $user_id, ?string $tanggal_proses = null, ?float $jumlahInput = null, ?string $idempotencyKey = null, ?int $jenisSimpananInput = null): array {
     if (!in_array($metode, ['cash', 'transfer'], true)) throw new Exception('Metode pembayaran tidak valid.');
     $tanggal_bayar = normalisasiTanggalProsesAngsuran($tanggal_proses);
     $waktu_proses = $tanggal_bayar . ' ' . date('H:i:s');
@@ -72,9 +73,14 @@ function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $met
     if (!$a) throw new Exception('Data angsuran tidak ditemukan.');
     pastikanBulanBelumTerkunci($db, $tanggal_bayar);
     if ($a['status'] === 'lunas') throw new Exception('Angsuran ke-'.$a['angsuran_ke'].' sudah dibayar.');
+    $jenis = (int)($jenisSimpananInput ?? ($_POST['jenis_simpanan_id'] ?? 0));
+    if ($jenis < 1) throw new Exception('Pilih kategori simpanan untuk dicatat pada transaksi.');
+    $cekJenis = $db->prepare("SELECT id FROM jenis_simpanan WHERE id=? AND status='aktif'");
+    $cekJenis->execute([$jenis]);
+    if (!$cekJenis->fetchColumn()) throw new Exception('Kategori simpanan tidak valid atau tidak aktif.');
 
     if ($jumlahInput !== null && $jumlahInput > 0) {
-        return terapkanPembayaranAngsuran($db,(int)$a['pinjaman_id'],$jumlahInput,$user_id,$metode,'petugas',null,$idempotencyKey);
+        return terapkanPembayaranAngsuran($db,(int)$a['pinjaman_id'],$jumlahInput,$user_id,$metode,'petugas',null,$idempotencyKey,$jenis);
     }
 
     $otomatis = hitungDendaAngsuran($db, $a, $a['jumlah_pinjaman']);
@@ -100,11 +106,6 @@ function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $met
     $total = (float)$a['jumlah_angsuran'] + max(0, $denda-$denda_sudah);
     $kredit = layananPakaiKredit($db, $a['pinjaman_id'], $id, $total);
     $total -= $kredit;
-    $jenis = $db->query("SELECT id FROM jenis_simpanan WHERE kode_jenis='ANG' LIMIT 1")->fetchColumn();
-    if (!$jenis) {
-        $db->exec("INSERT INTO jenis_simpanan (kode_jenis,nama_jenis,deskripsi,status) VALUES ('ANG','Pembayaran Angsuran','Pembayaran angsuran pinjaman','aktif')");
-        $jenis = $db->lastInsertId();
-    }
     $kode = 'ANG-'.date('Ymd', strtotime($tanggal_bayar)).'-'.random_int(100000,999999);
     $ket = 'Pembayaran angsuran ke-'.$a['angsuran_ke'].' - '.$a['kode_pinjaman'];
     $db->prepare("INSERT INTO transaksi (kode_transaksi,anggota_id,jenis_simpanan_id,jenis_transaksi,jumlah,saldo_sebelum,saldo_sesudah,keterangan,user_id,tanggal_transaksi) VALUES (?,?,?,'setoran',?,0,?,?,?,?)")
@@ -120,7 +121,7 @@ function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $met
     $db->prepare("INSERT INTO layanan_pembayaran (angsuran_id,pinjaman_id,user_id,jenis,jumlah,metode,bukti) VALUES (?,?,?,'angsuran',?,?, '')")
         ->execute([$id,$a['pinjaman_id'],$user_id,$total,$metode]);
     layananAudit($db,$a['pinjaman_id'],'bayar_angsuran','Checkout keranjang; angsuran '.$id.'; Rp '.$total.'; '.$metode.'; tgl '.$tanggal_bayar);
-    return ['nomor' => $a['angsuran_ke'], 'total' => $total];
+    return ['nomor' => $a['angsuran_ke'], 'total' => $total, 'jenis_simpanan_id' => $jenis];
 }
 
 // Denda otomatis (sekali sehari); denda yang diinput manual tidak ditimpa
@@ -165,7 +166,8 @@ if ($_POST) {
             if (isset($_POST['bayar_langsung'])) {
                 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
                 $db->beginTransaction();
-                $hasil = checkoutItemAngsuran($db, $id, $dendaInput, $metode, (int)$_SESSION['user_id'], $tanggalProses, $jumlahInput, (string)($_POST['idempotency_key']??''));
+                $jenisSimpananId = (int)($_POST['jenis_simpanan_id'] ?? 0);
+                $hasil = checkoutItemAngsuran($db, $id, $dendaInput, $metode, (int)$_SESSION['user_id'], $tanggalProses, $jumlahInput, (string)($_POST['idempotency_key']??''), $jenisSimpananId);
                 $db->commit();
                 unset($_SESSION[$cartKey][$id]);
                 $_SESSION['success'] = 'Pembayaran angsuran ke-' . (int)$item['angsuran_ke'] . ' (' . $item['nama_lengkap'] . ') berhasil diproses. Total ' . formatRupiah((float)$hasil['total']) . '.';
@@ -173,7 +175,9 @@ if ($_POST) {
                 if (isset($_SESSION[$cartKey][$id])) {
                     throw new Exception('Angsuran ini sudah ada di daftar pembayaran.');
                 }
-                $_SESSION[$cartKey][$id] = ['id'=>$id,'nama'=>$item['nama_lengkap'],'kode'=>$item['kode_pinjaman'],'angsuran_ke'=>$item['angsuran_ke'],'jumlah'=>(float)$item['jumlah_angsuran'],'jumlah_bayar_fifo'=>$jumlahInput,'idempotency_key'=>(string)($_POST['idempotency_key']??''),'denda_input'=>$dendaInput,'denda_tampil'=>is_numeric($dendaInput) ? (float)$dendaInput : (float)$item['denda'],'metode'=>$metode,'tanggal_proses'=>$tanggalProses];
+                $jenisSimpananId = (int)($_POST['jenis_simpanan_id'] ?? 0);
+                if ($jenisSimpananId < 1) throw new Exception('Pilih kategori simpanan untuk dicatat pada transaksi.');
+                $_SESSION[$cartKey][$id] = ['id'=>$id,'nama'=>$item['nama_lengkap'],'kode'=>$item['kode_pinjaman'],'angsuran_ke'=>$item['angsuran_ke'],'jumlah'=>(float)$item['jumlah_angsuran'],'jumlah_bayar_fifo'=>$jumlahInput,'idempotency_key'=>(string)($_POST['idempotency_key']??''),'denda_input'=>$dendaInput,'denda_tampil'=>is_numeric($dendaInput) ? (float)$dendaInput : (float)$item['denda'],'metode'=>$metode,'tanggal_proses'=>$tanggalProses,'jenis_simpanan_id'=>$jenisSimpananId];
                 $_SESSION['success']='Angsuran '.$item['nama_lengkap'].' ditambahkan ke daftar pembayaran. Proses kas saat checkout.';
             }
         } catch (Throwable $e) {
@@ -193,7 +197,7 @@ if ($_POST) {
         try {
             if (!$_SESSION[$cartKey]) throw new Exception('Daftar pembayaran masih kosong.');
             $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); $db->beginTransaction();
-            $hasil=[]; foreach ($_SESSION[$cartKey] as $item) $hasil[]=checkoutItemAngsuran($db,(int)$item['id'],(string)$item['denda_input'],(string)$item['metode'],(int)$_SESSION['user_id'], $item['tanggal_proses'] ?? null, isset($item['jumlah_bayar_fifo']) ? (float)$item['jumlah_bayar_fifo'] : null, (string)($item['idempotency_key']??''));
+            $hasil=[]; foreach ($_SESSION[$cartKey] as $item) $hasil[]=checkoutItemAngsuran($db,(int)$item['id'],(string)$item['denda_input'],(string)$item['metode'],(int)$_SESSION['user_id'], $item['tanggal_proses'] ?? null, isset($item['jumlah_bayar_fifo']) ? (float)$item['jumlah_bayar_fifo'] : null, (string)($item['idempotency_key']??''), isset($item['jenis_simpanan_id']) ? (int)$item['jenis_simpanan_id'] : null);
             $db->commit(); $_SESSION[$cartKey]=[];
             $_SESSION['success']=count($hasil).' pembayaran berhasil diproses sekaligus. Total: '.formatRupiah(array_sum(array_column($hasil,'total')));
         } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $_SESSION['error']='Checkout dibatalkan. Tidak ada pembayaran yang dicatat: '.$e->getMessage(); }
@@ -773,6 +777,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                         <th>Ke</th>
                                         <th>Tgl proses</th>
                                         <th>Metode</th>
+                                        <th>Kategori simpanan</th>
                                         <th class="text-end">Nominal</th>
                                         <th class="text-end">Aksi</th>
                                     </tr>
@@ -785,6 +790,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                         <td><?php echo (int)$item['angsuran_ke']; ?></td>
                                         <td><?php echo formatTanggalUi($item['tanggal_proses'] ?? date('Y-m-d')); ?></td>
                                         <td class="text-capitalize"><?php echo htmlspecialchars($item['metode']); ?></td>
+                                        <td><?php $kategoriItem = array_values(array_filter($kategoriSimpananAngsuran, static function ($k) use ($item) { return (int)$k['id'] === (int)($item['jenis_simpanan_id'] ?? 0); })); echo htmlspecialchars($kategoriItem[0]['nama_jenis'] ?? '-'); ?></td>
                                         <td class="text-end fw-semibold"><?php echo formatRupiah((float)$item['jumlah'] + max(0,(float)$item['denda_tampil'])); ?></td>
                                         <td class="text-end">
                                             <form method="POST" class="d-inline"><?php echo layananToken(); ?>
@@ -1169,6 +1175,15 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                         <input type="hidden" name="pinjaman_id" id="bayar_pinjaman_id" value="">
                         <section class="ui-form-section ui-pj-section ui-ag-section">
                             <h6 class="ui-form-section-title"><i class="ti ti-cash" aria-hidden="true"></i>1. Nominal &amp; metode</h6>
+                            <div class="mb-3">
+                                <label class="form-label" for="jenis_simpanan_id">Kategori simpanan untuk laporan</label>
+                                <select name="jenis_simpanan_id" id="jenis_simpanan_id" class="form-select" required>
+                                    <option value="">Pilih kategori</option>
+                                    <?php foreach ($kategoriSimpananAngsuran as $kategori): ?>
+                                    <option value="<?php echo (int)$kategori['id']; ?>" <?php echo ($kategori['nama_jenis'] ?? '') === 'Pembayaran Angsuran' ? 'selected' : ''; ?>><?php echo htmlspecialchars($kategori['nama_jenis']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
                             <div class="mb-3">
                                 <label class="form-label" for="bayar_tanggal_proses">Tanggal proses angsuran</label>
                                 <input type="date" class="form-control" name="tanggal_proses" id="bayar_tanggal_proses" required max="<?php echo date('Y-m-d'); ?>" value="<?php echo date('Y-m-d'); ?>">

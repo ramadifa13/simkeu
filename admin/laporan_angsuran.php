@@ -43,7 +43,12 @@ if (isset($_GET['export_excel']) && $_GET['export_excel'] == 1) {
     exit();
 }
 
-$query = "SELECT a.*, p.kode_pinjaman, p.anggota_id, p.tanggal_pencairan,
+$statusEfektifSql = "CASE
+                    WHEN p.status = 'lunas' OR a.status = 'lunas' OR a.jumlah_terbayar >= a.jumlah_angsuran - 0.005 THEN 'lunas'
+                    WHEN a.status = 'telat' OR a.tanggal_jatuh_tempo < CURDATE() THEN 'telat'
+                    ELSE a.status
+                  END";
+$query = "SELECT a.*, $statusEfektifSql AS status_laporan, p.kode_pinjaman, p.anggota_id, p.tanggal_pencairan,
                  ag.kode_anggota, ag.nama_lengkap,
                  jp.nama_jenis as jenis_pinjaman
           FROM angsuran a 
@@ -55,8 +60,8 @@ $query = "SELECT a.*, p.kode_pinjaman, p.anggota_id, p.tanggal_pencairan,
 $params = [];
 
 if (!empty($start_date) && !empty($end_date)) {
-    $query .= " AND (a.tanggal_jatuh_tempo BETWEEN :tanggal_mulai AND :tanggal_selesai
-                OR a.tanggal_bayar BETWEEN :bayar_mulai AND :bayar_selesai)";
+    $query .= " AND ((a.tanggal_jatuh_tempo >= :tanggal_mulai AND a.tanggal_jatuh_tempo < DATE_ADD(:tanggal_selesai, INTERVAL 1 DAY))
+                OR (a.tanggal_bayar >= :bayar_mulai AND a.tanggal_bayar < DATE_ADD(:bayar_selesai, INTERVAL 1 DAY)))";
     $params[':tanggal_mulai'] = $start_date;
     $params[':tanggal_selesai'] = $end_date;
     $params[':bayar_mulai'] = $start_date;
@@ -64,7 +69,7 @@ if (!empty($start_date) && !empty($end_date)) {
 }
 
 if (!empty($filter_status)) {
-    $query .= " AND a.status = :status";
+    $query .= " AND ($statusEfektifSql) = :status";
     $params[':status'] = $filter_status;
 }
 
@@ -122,11 +127,11 @@ foreach ($angsuran as $a) {
     $total_pokok += (float)$a['pokok'];
     $total_bunga += (float)$a['bunga'];
     $total_denda += (float)$a['denda'];
-    if (($a['status'] ?? '') === 'lunas') {
+    if (($a['status_laporan'] ?? $a['status'] ?? '') === 'lunas') {
         $total_lunas++;
-    } elseif (($a['status'] ?? '') === 'belum_bayar') {
+    } elseif (($a['status_laporan'] ?? $a['status'] ?? '') === 'belum_bayar') {
         $total_belum_bayar++;
-    } elseif (($a['status'] ?? '') === 'telat') {
+    } elseif (($a['status_laporan'] ?? $a['status'] ?? '') === 'telat') {
         $total_telat++;
     }
     $pinjaman_unik[$a['kode_pinjaman']] = true;
@@ -139,6 +144,20 @@ $exportQs = http_build_query([
     'anggota_id' => $filter_anggota,
     'pinjaman_id' => $filter_pinjaman,
 ]);
+
+$anggotaPdfMap = [];
+foreach ($angsuran as $jadwal) {
+    $id = (int)$jadwal['anggota_id'];
+    if (!isset($anggotaPdfMap[$id])) $anggotaPdfMap[$id] = [
+        'id' => $id, 'nama' => $jadwal['nama_lengkap'], 'kode' => $jadwal['kode_anggota'],
+        'angsuran' => 0, 'nilai' => 0.0, 'pinjaman' => [],
+    ];
+    $anggotaPdfMap[$id]['angsuran']++;
+    $anggotaPdfMap[$id]['nilai'] += (float)$jadwal['jumlah_angsuran'];
+    $anggotaPdfMap[$id]['pinjaman'][$jadwal['kode_pinjaman']] = true;
+}
+$anggotaPdfList = array_values($anggotaPdfMap);
+usort($anggotaPdfList, static function ($a, $b) { return strcasecmp($a['nama'], $b['nama']); });
 
 $statusLabel = static function ($status) {
     $map = [
@@ -275,6 +294,41 @@ $page_title = 'Laporan Angsuran';
                     </div>
                 </div>
 
+                <div class="card ui-lang-daftar mb-3">
+                    <div class="card-header ui-dash-sec">
+                        <span class="ui-dash-sec-title"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Laporan PDF per anggota</span>
+                        <span class="ui-dash-sec-note"><?php echo count($anggotaPdfList); ?> anggota pada filter ini</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive ui-table-scroll">
+                            <table class="table table-hover table-sm align-middle mb-0">
+                                <thead><tr><th>Anggota</th><th class="text-end">Pinjaman</th><th class="text-end">Jadwal angsuran</th><th class="text-end">Nilai jadwal</th><th class="text-end">PDF</th></tr></thead>
+                                <tbody>
+                                <?php if (!$anggotaPdfList): ?>
+                                    <tr><td colspan="5" class="text-center text-muted py-3">Tidak ada anggota pada filter periode ini.</td></tr>
+                                <?php else: foreach ($anggotaPdfList as $anggotaPdf):
+                                    $pdfAnggotaQs = http_build_query([
+                                        'start_date' => $start_date,
+                                        'end_date' => $end_date,
+                                        'status' => $filter_status,
+                                        'anggota_id' => $anggotaPdf['id'],
+                                        'pinjaman_id' => $filter_pinjaman,
+                                    ]);
+                                ?>
+                                    <tr>
+                                        <td><strong><?php echo htmlspecialchars($anggotaPdf['nama']); ?></strong><small class="ui-lang-meta"><?php echo htmlspecialchars($anggotaPdf['kode']); ?></small></td>
+                                        <td class="text-end"><?php echo count($anggotaPdf['pinjaman']); ?></td>
+                                        <td class="text-end"><?php echo (int)$anggotaPdf['angsuran']; ?></td>
+                                        <td class="text-end"><?php echo formatRupiah($anggotaPdf['nilai']); ?></td>
+                                        <td class="text-end"><a class="btn btn-sm btn-outline-danger" target="_blank" rel="noopener" href="cetak_laporan_angsuran.php?<?php echo htmlspecialchars($pdfAnggotaQs, ENT_QUOTES, 'UTF-8'); ?>"><i class="ti ti-file-type-pdf me-1" aria-hidden="true"></i>PDF</a></td>
+                                    </tr>
+                                <?php endforeach; endif; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="card ui-lang-daftar">
                     <div class="card-header ui-dash-sec">
                         <span class="ui-dash-sec-title"><i class="ti ti-table" aria-hidden="true"></i>Data angsuran</span>
@@ -283,6 +337,7 @@ $page_title = 'Laporan Angsuran';
                     <div class="card-body p-0">
                         <div class="table-responsive ui-table-scroll">
                             <table class="table table-hover table-sm align-middle mb-0 js-datatable"
+                                   data-dt-no-state
                                    data-dt-page-length="25"
                                    data-dt-order="3,asc"
                                    data-dt-filter="10"
@@ -301,11 +356,12 @@ $page_title = 'Laporan Angsuran';
                                         <th>Tgl bayar</th>
                                         <th>Status</th>
                                         <th>Telat</th>
+                                        <th class="text-center">PDF</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                 <?php foreach ($angsuran as $a):
-                                    $st = (string)($a['status'] ?? '');
+                                    $st = (string)($a['status_laporan'] ?? $a['status'] ?? '');
                                     $statusClass = 'bg-secondary';
                                     if ($st === 'belum_bayar') {
                                         $statusClass = 'bg-warning text-dark';
@@ -317,6 +373,16 @@ $page_title = 'Laporan Angsuran';
                                     $label = $statusLabel($st);
                                     $jt = !empty($a['tanggal_jatuh_tempo']) ? strtotime($a['tanggal_jatuh_tempo']) : false;
                                     $tb = !empty($a['tanggal_bayar']) ? strtotime($a['tanggal_bayar']) : false;
+                                    $pdfJadwalQs = http_build_query([
+                                        'start_date' => $start_date,
+                                        'end_date' => $end_date,
+                                        // PDF dari baris ini mengikuti status yang sedang ditampilkan,
+                                        // walau filter status halaman utama masih "Semua status".
+                                        'status' => $st,
+                                        'anggota_id' => (int)$a['anggota_id'],
+                                        'pinjaman_id' => (int)$a['pinjaman_id'],
+                                        'download' => 1,
+                                    ]);
                                 ?>
                                     <tr>
                                         <td><code class="ui-lang-kode"><?php echo htmlspecialchars($a['kode_pinjaman']); ?></code></td>
@@ -346,6 +412,7 @@ $page_title = 'Laporan Angsuran';
                                             <span class="text-muted">—</span>
                                             <?php endif; ?>
                                         </td>
+                                        <td class="text-center"><a class="btn btn-sm btn-outline-danger" target="_blank" rel="noopener" title="Unduh laporan PDF anggota dan pinjaman ini" href="cetak_laporan_angsuran.php?<?php echo htmlspecialchars($pdfJadwalQs, ENT_QUOTES, 'UTF-8'); ?>"><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span class="ms-1">PDF</span></a></td>
                                     </tr>
                                 <?php endforeach; ?>
                                 </tbody>
