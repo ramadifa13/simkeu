@@ -19,7 +19,7 @@ require_can_page(basename(str_replace('\\', '/', $_SERVER['SCRIPT_FILENAME'] ?? 
 
 $angsuranMode = $angsuranMode ?? 'list';
 $page_title = $angsuranMode === 'rescheduling' ? 'Angsuran Rescheduling' : 'Pembayaran Angsuran';
-$kategoriSimpananAngsuran = $db->query("SELECT id, kode_jenis, nama_jenis FROM jenis_simpanan WHERE status='aktif' AND kode_jenis NOT IN ('ANG','BONUS','SHU') ORDER BY nama_jenis")->fetchAll(PDO::FETCH_ASSOC);
+$kategoriSimpananAngsuran = $db->query("SELECT id, kode_jenis, nama_jenis, minimum, maksimum FROM jenis_simpanan WHERE status='aktif' AND kode_jenis NOT IN ('ANG','BONUS','SHU') ORDER BY nama_jenis")->fetchAll(PDO::FETCH_ASSOC);
 $routeAngsuran = $angsuranMode === 'rescheduling' ? 'angsuran_rescheduling.php' : 'angsuran.php';
 $routeKembaliDetail = $angsuranMode === 'detail' && ($_GET['mode'] ?? '') === 'rescheduling'
     ? 'angsuran_rescheduling.php'
@@ -57,6 +57,23 @@ function normalisasiTanggalProsesAngsuran(?string $input): string {
     return $tgl;
 }
 
+function validasiKategoriTabunganAngsuran(PDO $db, int $jenisSimpananId, float $jumlah): array {
+    $stmt = $db->prepare("SELECT id, nama_jenis, minimum, maksimum FROM jenis_simpanan WHERE id=? AND status='aktif' AND kode_jenis NOT IN ('ANG','BONUS','SHU')");
+    $stmt->execute([$jenisSimpananId]);
+    $jenis = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$jenis) throw new Exception('Pilih kategori tabungan aktif dari Data Master.');
+
+    $minimum = max(0, (float)$jenis['minimum']);
+    $maksimum = max(0, (float)$jenis['maksimum']);
+    if ($jumlah < $minimum) {
+        throw new Exception('Nominal tabungan kategori ' . $jenis['nama_jenis'] . ' minimal ' . formatRupiah($minimum) . '.');
+    }
+    if ($maksimum > 0 && $jumlah > $maksimum) {
+        throw new Exception('Nominal tabungan kategori ' . $jenis['nama_jenis'] . ' maksimal ' . formatRupiah($maksimum) . '.');
+    }
+    return $jenis;
+}
+
 function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $metode, int $user_id, ?string $tanggal_proses = null, ?float $jumlahInput = null, ?string $idempotencyKey = null, ?int $jenisSimpananInput = null, ?float $jumlahSimpananInput = null): array {
     if (!in_array($metode, ['cash', 'transfer'], true)) throw new Exception('Metode pembayaran tidak valid.');
     $tanggal_bayar = normalisasiTanggalProsesAngsuran($tanggal_proses);
@@ -78,9 +95,7 @@ function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $met
     $jenisSimpanan = (int)($jenisSimpananInput ?? ($_POST['jenis_simpanan_id'] ?? 0));
     if ($jumlahSimpanan > 0) {
         if ($jenisSimpanan < 1) throw new Exception('Pilih kategori tabungan dari Data Master.');
-        $cekJenis = $db->prepare("SELECT id FROM jenis_simpanan WHERE id=? AND status='aktif' AND kode_jenis NOT IN ('ANG','BONUS','SHU')");
-        $cekJenis->execute([$jenisSimpanan]);
-        if (!$cekJenis->fetchColumn()) throw new Exception('Kategori tabungan tidak valid atau tidak aktif.');
+        validasiKategoriTabunganAngsuran($db, $jenisSimpanan, $jumlahSimpanan);
     }
 
     if ($jumlahInput !== null && $jumlahInput > 0) {
@@ -142,9 +157,7 @@ function jenisSimpananAngsuranId(PDO $db): int {
 
 function catatTabunganDariAngsuran(PDO $db, array $angsuran, float $jumlah, int $jenisSimpananId, string $metode, int $userId, string $tanggalTransaksi, ?int $pembayaranAngsuranId = null): void {
     if ($jumlah <= 0) return;
-    $jenis = $db->prepare("SELECT id FROM jenis_simpanan WHERE id=? AND status='aktif' AND kode_jenis NOT IN ('ANG','BONUS','SHU')");
-    $jenis->execute([$jenisSimpananId]);
-    if (!$jenis->fetchColumn()) throw new Exception('Kategori tabungan tidak valid atau tidak aktif.');
+    validasiKategoriTabunganAngsuran($db, $jenisSimpananId, $jumlah);
 
     $kode = 'TAB-' . date('Ymd', strtotime($tanggalTransaksi)) . '-' . strtoupper(bin2hex(random_bytes(4)));
     $keterangan = 'Setoran tabungan dari angsuran ke-' . (int)$angsuran['angsuran_ke'] . ' - ' . $angsuran['kode_pinjaman'];
@@ -212,9 +225,7 @@ if ($_POST) {
             if ($jumlahSimpanan < 0) throw new Exception('Nominal tabungan tidak boleh kurang dari nol.');
             $jenisSimpananId = (int)($_POST['jenis_simpanan_id'] ?? 0);
             if ($jumlahSimpanan > 0) {
-                $cekKategori = $db->prepare("SELECT id FROM jenis_simpanan WHERE id=? AND status='aktif' AND kode_jenis NOT IN ('ANG','BONUS','SHU')");
-                $cekKategori->execute([$jenisSimpananId]);
-                if (!$cekKategori->fetchColumn()) throw new Exception('Pilih kategori tabungan aktif dari Data Master.');
+                validasiKategoriTabunganAngsuran($db, $jenisSimpananId, $jumlahSimpanan);
             } else {
                 $jenisSimpananId = 0;
             }
@@ -1237,9 +1248,10 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                 <select name="jenis_simpanan_id" id="jenis_simpanan_id" class="form-select">
                                     <option value="">Pilih jika ada tabungan</option>
                                     <?php foreach ($kategoriSimpananAngsuran as $kategori): ?>
-                                    <option value="<?php echo (int)$kategori['id']; ?>"><?php echo htmlspecialchars($kategori['nama_jenis']); ?></option>
+                                    <option value="<?php echo (int)$kategori['id']; ?>" data-minimum="<?php echo (float)$kategori['minimum']; ?>" data-maksimum="<?php echo (float)$kategori['maksimum']; ?>"><?php echo htmlspecialchars($kategori['nama_jenis']); ?></option>
                                     <?php endforeach; ?>
                                 </select>
+                                <div class="form-text" id="info_batas_tabungan" aria-live="polite">Pilih kategori untuk melihat batas minimum dan maksimum.</div>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label" for="bayar_tanggal_proses">Tanggal proses angsuran</label>
@@ -1444,13 +1456,43 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
         if (bayarModal) {
             var jumlahTabunganInput = document.getElementById('jumlah_simpanan');
             var kategoriTabunganSelect = document.getElementById('jenis_simpanan_id');
+            var infoBatasTabungan = document.getElementById('info_batas_tabungan');
+            var sinkronkanBatasTabungan = function () {
+                if (!jumlahTabunganInput || !kategoriTabunganSelect) return;
+                var option = kategoriTabunganSelect.options[kategoriTabunganSelect.selectedIndex];
+                var minimum = option && option.value ? Number(option.dataset.minimum || 0) : 0;
+                var maksimum = option && option.value ? Number(option.dataset.maksimum || 0) : 0;
+                jumlahTabunganInput.min = String(minimum);
+                if (maksimum > 0) jumlahTabunganInput.max = String(maksimum);
+                else jumlahTabunganInput.removeAttribute('max');
+
+                var pesan = [];
+                if (option && option.value) {
+                    pesan.push(minimum > 0 ? 'Minimum ' + formatBatasRp(minimum) : 'Tidak ada batas minimum');
+                    if (maksimum > 0) pesan.push('Maksimum ' + formatBatasRp(maksimum));
+                } else {
+                    pesan.push('Pilih kategori untuk melihat batas minimum dan maksimum.');
+                }
+                if (infoBatasTabungan) infoBatasTabungan.textContent = pesan.join(' · ');
+
+                var nominal = Number(jumlahTabunganInput.value || 0);
+                var error = '';
+                if (nominal > 0 && !option.value) error = 'Pilih kategori tabungan terlebih dahulu.';
+                else if (nominal > 0 && nominal < minimum) error = 'Nominal minimal ' + formatBatasRp(minimum) + '.';
+                else if (nominal > 0 && maksimum > 0 && nominal > maksimum) error = 'Nominal maksimal ' + formatBatasRp(maksimum) + '.';
+                jumlahTabunganInput.setCustomValidity(error);
+                if (infoBatasTabungan && error) infoBatasTabungan.textContent = error;
+            };
+            function formatBatasRp(nilai) { return 'Rp ' + Number(nilai || 0).toLocaleString('id-ID'); }
             var sinkronkanWajibKategoriTabungan = function () {
                 if (kategoriTabunganSelect && jumlahTabunganInput) {
                     kategoriTabunganSelect.required = Number(jumlahTabunganInput.value || 0) > 0;
+                    sinkronkanBatasTabungan();
                 }
             };
             if (jumlahTabunganInput && kategoriTabunganSelect) {
                 jumlahTabunganInput.addEventListener('input', sinkronkanWajibKategoriTabungan);
+                kategoriTabunganSelect.addEventListener('change', sinkronkanWajibKategoriTabungan);
                 bayarModal.addEventListener('show.bs.modal', function () {
                     jumlahTabunganInput.value = '';
                     kategoriTabunganSelect.value = '';

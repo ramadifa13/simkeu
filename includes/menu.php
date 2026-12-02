@@ -28,8 +28,8 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Pengajuan', 'icon' => 'ti ti-file-plus', 'href' => 'pengajuan.php', 'pages' => ['pengajuan.php']],
                     ['title' => 'Persetujuan', 'icon' => 'ti ti-file-check', 'href' => 'persetujuan.php', 'pages' => ['persetujuan.php']],
                     ['title' => 'Pencairan', 'icon' => 'ti ti-cash-banknote', 'href' => 'pencairan.php', 'pages' => ['pencairan.php']],
-                    ['title' => 'Angsuran', 'icon' => 'ti ti-calendar-due', 'href' => 'angsuran.php', 'pages' => ['angsuran.php', 'detail_angsuran.php']],
-                    ['title' => 'Angsuran Rescheduling', 'icon' => 'ti ti-calendar-plus', 'href' => 'angsuran_rescheduling.php', 'pages' => ['angsuran_rescheduling.php']],
+                    ['title' => 'Item Angsuran', 'icon' => 'ti ti-calendar-due', 'href' => 'angsuran.php', 'pages' => ['angsuran.php', 'detail_angsuran.php']],
+                    ['title' => 'Item Angsuran Reschedule', 'icon' => 'ti ti-calendar-plus', 'href' => 'angsuran_rescheduling.php', 'pages' => ['angsuran_rescheduling.php']],
                     ['title' => 'Denda', 'icon' => 'ti ti-coin', 'href' => 'denda.php', 'pages' => ['denda.php']],
                     ['title' => 'Pelunasan', 'icon' => 'ti ti-flag-check', 'href' => 'pelunasan.php', 'pages' => ['pelunasan.php']],
                     ['title' => 'Macet & Layanan', 'icon' => 'ti ti-alert-triangle', 'href' => 'layanan.php?tab=macet', 'pages' => ['layanan.php', 'detail_layanan.php']],
@@ -78,7 +78,7 @@ function simkeu_menu_for_role(string $role): array
             ],
             [
                 'title' => 'Pinjaman', 'icon' => 'ti ti-cash',
-                'pages' => ['pengajuan.php', 'persetujuan.php', 'pencairan.php', 'angsuran.php', 'angsuran_rescheduling.php', 'detail_angsuran.php', 'denda.php', 'pelunasan.php', 'layanan.php', 'detail_layanan.php', 'transfer_angsuran.php', 'limit_pinjaman.php', 'mutasi_angsuran.php', 'lookup_internal.php', 'kelompok_angsuran.php'],
+                'pages' => ['pengajuan.php', 'persetujuan.php', 'pencairan.php', 'angsuran.php', 'angsuran_rescheduling.php', 'detail_angsuran.php', 'denda.php', 'pelunasan.php', 'layanan.php', 'detail_layanan.php', 'transfer_angsuran.php', 'limit_pinjaman.php', 'mutasi_angsuran.php', 'lookup_internal.php', 'kelompok_angsuran.php', 'kalender_libur.php', 'rescheduling.php'],
                 'children' => [
                     ['title' => 'Pengajuan', 'icon' => 'ti ti-file-plus', 'href' => 'pengajuan.php', 'pages' => ['pengajuan.php']],
                     ['title' => 'Persetujuan', 'icon' => 'ti ti-file-check', 'href' => 'persetujuan.php', 'pages' => ['persetujuan.php']],
