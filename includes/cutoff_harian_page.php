@@ -26,10 +26,10 @@ if (!cutoffHarianSchemaAda($db)) {
 $existing = null;
 $riwayatCutoff = [];
 if ($errorCutoff === '') {
-    $q = $db->prepare('SELECT c.*,u.nama_lengkap AS nama_teller,b.nama_lengkap AS nama_bendahara FROM teller_cutoff_harian c LEFT JOIN users u ON u.id=c.teller_id LEFT JOIN users b ON b.id=c.diterima_oleh WHERE c.tanggal=? LIMIT 1');
+    $q = $db->prepare('SELECT c.*,u.nama_lengkap AS nama_teller,b.nama_lengkap AS nama_admin FROM teller_cutoff_harian c LEFT JOIN users u ON u.id=c.teller_id LEFT JOIN users b ON b.id=c.diterima_oleh WHERE c.tanggal=? LIMIT 1');
     $q->execute([$tanggal]);
     $existing = $q->fetch(PDO::FETCH_ASSOC) ?: null;
-    $history = $db->prepare('SELECT c.*,b.nama_lengkap AS nama_bendahara FROM teller_cutoff_harian c LEFT JOIN users b ON b.id=c.diterima_oleh WHERE c.teller_id=? ORDER BY c.tanggal DESC,c.id DESC LIMIT 30');
+    $history = $db->prepare('SELECT c.*,b.nama_lengkap AS nama_admin FROM teller_cutoff_harian c LEFT JOIN users b ON b.id=c.diterima_oleh WHERE c.teller_id=? ORDER BY c.tanggal DESC,c.id DESC LIMIT 30');
     $history->execute([(int)$_SESSION['user_id']]);
     $riwayatCutoff = $history->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -42,7 +42,7 @@ $lpmForm = (string)($nilaiForm['lpm'] ?? ($existing['lpm'] ?? $defaultLpm));
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $errorCutoff === '') {
     try {
         layananValidasiToken();
-        if ($existing && $existing['status'] !== 'ditolak') throw new Exception('Cut Off hari ini sudah dikirim. Hubungi Admin/Bendahara bila perlu koreksi.');
+        if ($existing && $existing['status'] !== 'ditolak') throw new Exception('Cut Off hari ini sudah dikirim. Hubungi Admin bila perlu koreksi.');
         $checks = ['angsuran','transfer','lpm','uang'];
         $checked = $_POST['checklist'] ?? [];
         if (!is_array($checked) || array_diff($checks, array_map('strval',$checked))) {
@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
         if ($shift === '' || mb_strlen($shift) > 80) throw new Exception('Isi shift kerja teller (maksimal 80 karakter).');
         if (!in_array($lpm, $lpmOptions, true)) throw new Exception('Pilih periode LPM yang valid.');
         if ($saldoAwalSebelumnya === null) {
-            throw new Exception('Saldo awal belum tersedia atau Cut Off hari sebelumnya belum disetujui. Hubungi Admin/Bendahara.');
+            throw new Exception('Saldo awal belum tersedia atau Cut Off hari sebelumnya belum disetujui. Hubungi Admin.');
         }
         $saldoAwal = $saldoAwalSebelumnya;
         $jumlahLembar = [];
@@ -116,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
             $save->execute($params);
         }
         $db->commit();
-        $_SESSION['success'] = 'Cut Off Harian berhasil disimpan dan dikirim ke Bendahara.';
+        $_SESSION['success'] = 'Cut Off Harian berhasil disimpan dan dikirim untuk diperiksa Admin.';
         header('Location: cutoff_harian.php');
         exit;
     } catch (Throwable $e) {
@@ -185,12 +185,12 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
             <span>Shift: <?= htmlspecialchars($existing['shift'] ?? $shiftForm,ENT_QUOTES,'UTF-8') ?></span>
             <span>Jam Cut Off: <?= htmlspecialchars($jamCutoff,ENT_QUOTES,'UTF-8') ?> WIB</span>
             <span>LPM: <?= htmlspecialchars($existing['lpm'] ?? $lpmForm,ENT_QUOTES,'UTF-8') ?></span>
-            <?php if ($existing): ?><span class="cutoff-status <?= $existing['status']==='ditolak'?'is-rejected':'' ?>"><i class="ti <?= $existing['status']==='diterima'?'ti-circle-check':($existing['status']==='ditolak'?'ti-circle-x':'ti-clock') ?>"></i> <?= $existing['status']==='diterima' ? 'Disetujui Bendahara' : ($existing['status']==='ditolak'?'Ditolak Bendahara':'Menunggu Bendahara') ?></span><?php endif; ?>
+            <?php if ($existing): ?><span class="cutoff-status <?= $existing['status']==='ditolak'?'is-rejected':'' ?>"><i class="ti <?= $existing['status']==='diterima'?'ti-circle-check':($existing['status']==='ditolak'?'ti-circle-x':'ti-clock') ?>"></i> <?= $existing['status']==='diterima' ? 'Disetujui Admin' : ($existing['status']==='ditolak'?'Ditolak Admin':'Menunggu persetujuan Admin') ?></span><?php endif; ?>
         </div>
         <?php if ($existing && $existing['status']==='diterima'): ?>
             <section class="cutoff-approved-banner" aria-label="Informasi persetujuan">
                 <span class="cutoff-approved-icon"><i class="ti ti-shield-check"></i></span>
-                <div><strong>Cut Off disetujui</strong><span>Dikonfirmasi oleh <?= htmlspecialchars((string)($existing['nama_bendahara']??'Bendahara'),ENT_QUOTES,'UTF-8') ?> pada <?= !empty($existing['diterima_at']) ? htmlspecialchars(date('d/m/Y H.i',strtotime((string)$existing['diterima_at'])).' WIB',ENT_QUOTES,'UTF-8') : 'waktu tidak tersedia' ?>.</span></div>
+                <div><strong>Cut Off disetujui</strong><span>Dikonfirmasi oleh <?= htmlspecialchars((string)($existing['nama_admin']??'Admin'),ENT_QUOTES,'UTF-8') ?> pada <?= !empty($existing['diterima_at']) ? htmlspecialchars(date('d/m/Y H.i',strtotime((string)$existing['diterima_at'])).' WIB',ENT_QUOTES,'UTF-8') : 'waktu tidak tersedia' ?>.</span></div>
                 <span class="cutoff-approved-badge"><i class="ti ti-lock"></i> Final · hanya baca</span>
             </section>
         <?php endif; ?>
@@ -265,8 +265,8 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
             </section>
 
             <div class="cutoff-submit-wrap">
-                <button type="submit" class="btn cutoff-submit" id="btnKirimCutoff" disabled><i class="ti ti-send me-2"></i>Simpan &amp; Kirim Cut Off ke Bendahara</button>
-                <div class="cutoff-signature">Teller: ( <?= htmlspecialchars($tellerNama,ENT_QUOTES,'UTF-8') ?> ) <span>Bendahara: ( __________________ )</span></div>
+                <button type="submit" class="btn cutoff-submit" id="btnKirimCutoff" disabled><i class="ti ti-send me-2"></i>Simpan &amp; Kirim Cut Off</button>
+                <div class="cutoff-signature">Teller: ( <?= htmlspecialchars($tellerNama,ENT_QUOTES,'UTF-8') ?> )</div>
                 <small>Cut Off <?= htmlspecialchars(cutoffHarianNamaTanggal($tanggal),ENT_QUOTES,'UTF-8') ?> · Jika selisih bukan Rp 0, kas tidak dapat ditutup.</small>
             </div>
         </form>
@@ -288,7 +288,7 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
                     <div class="cutoff-row"><span>− Total Keluar Hari Ini</span><strong>− <?= formatRupiah((float)$existing['total_keluar']) ?></strong></div>
                     <div class="cutoff-row cutoff-highlight"><span>= Saldo Seharusnya di Laci</span><strong><?= formatRupiah((float)$existing['saldo_seharusnya']) ?></strong></div>
                     <div class="cutoff-row cutoff-highlight"><span>Kas Fisik di Laci</span><strong><?= formatRupiah((float)$existing['saldo_fisik']) ?></strong></div>
-                    <div class="cutoff-balance is-balanced">SELISIH: <?= formatRupiah((float)$existing['selisih']) ?> · <?= $existing['status']==='diterima'?'DITERIMA BENDAHARA':'TERKIRIM KE BENDAHARA' ?></div>
+                    <div class="cutoff-balance is-balanced">SELISIH: <?= formatRupiah((float)$existing['selisih']) ?> · <?= $existing['status']==='diterima'?'DISETUJUI ADMIN':'MENUNGGU PERSETUJUAN ADMIN' ?></div>
                 </div>
             </section>
             <section class="cutoff-section"><h2>3. Rincian Uang Fisik di Laci</h2><div class="cutoff-list cutoff-money">
@@ -330,7 +330,7 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
                         'cash'=>$historyCash,
                         'catatan'=>(string)($historyRow['catatan']??''),
                         'alasan'=>(string)($historyRow['alasan_penolakan']??''),
-                        'reviewer'=>(string)($historyRow['nama_bendahara']??''),
+                        'reviewer'=>(string)($historyRow['nama_admin']??''),
                         'reviewedAt'=>!empty($historyRow['diterima_at'])?date('d/m/Y H.i',strtotime((string)$historyRow['diterima_at'])).' WIB':'',
                     ];
                 ?>
@@ -413,7 +413,7 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
     var d;try{d=JSON.parse(button.dataset.history||'{}')}catch(e){return;}
     set('tellerCutoffHistoryTitle','Rincian Cut Off · '+(d.tanggal||''));
     set('tellerCutoffHistorySubtitle',(d.teller||'Teller')+' · '+(d.shift||''));
-    var status=d.status==='diterima'?'Disetujui':(d.status==='ditolak'?'Ditolak':'Menunggu Bendahara');
+    var status=d.status==='diterima'?'Disetujui Admin':(d.status==='ditolak'?'Ditolak Admin':'Menunggu persetujuan Admin');
     var statusEl=document.getElementById('tellerCutoffHistoryStatus');statusEl.className='cutoff-history-status '+(d.status==='diterima'?'is-approved':(d.status==='ditolak'?'is-rejected':'is-pending'));statusEl.textContent=status;
     set('tellerCutoffHistoryReview',d.reviewer?(d.status==='ditolak'?'Ditinjau oleh ':'Disetujui oleh ')+d.reviewer+(d.reviewedAt?' · '+d.reviewedAt:''):'');
     set('tellerCutoffHistoryTotalIn',money(d.totalMasuk));set('tellerCutoffHistoryTotalOut',money(d.totalKeluar));set('tellerCutoffHistorySystem',money(d.saldoSistem));set('tellerCutoffHistoryPhysical',money(d.saldoFisik));
