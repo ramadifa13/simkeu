@@ -268,6 +268,11 @@ usort($events, static function ($a, $b) {
     if ($dateCompare !== 0) return $dateCompare;
     $installmentCompare = ((int)($a['angsuran_ke'] ?? 0)) <=> ((int)($b['angsuran_ke'] ?? 0));
     if ($installmentCompare !== 0) return $installmentCompare;
+    $eventPriority = static function ($event) {
+        return ($event['jenis_event'] ?? '') === 'denda' ? 1 : 0;
+    };
+    $priorityCompare = $eventPriority($a) <=> $eventPriority($b);
+    if ($priorityCompare !== 0) return $priorityCompare;
     return ((int)($a['pinjaman_id'] ?? 0)) <=> ((int)($b['pinjaman_id'] ?? 0));
 });
 $angsuran = $events;
@@ -599,8 +604,8 @@ function buatHeaderLaporan($pdf, $start_date, $end_date, $anggota_info, $status_
         $pdf->Cell($valueWidth, 5, $value, 0, 1, 'L');
     }
 
-    $labelId = 'Saldo awal (sisa pokok)';
-    $labelEn = 'Opening balance (remaining principal)';
+    $labelId = 'Saldo awal';
+    $labelEn = 'Opening balance';
     $saldoText = 'Rp ' . number_format((float)$saldoAwal, 0, ',', '.');
     $pdf->SetFont('helvetica', '', 9);
     $idWidth = $pdf->GetStringWidth($labelId);
@@ -630,7 +635,7 @@ buatKop($pdf, $koperasi);
 buatHeaderLaporan($pdf, $start_date, $end_date, $anggota_info, $status_info, $pinjaman_info);
 $tableX = 10;
 $tableY = 132;
-$headerHeight = 25;
+$headerHeight = 20;
 $widths = [27, 55, 20, 20, 24, 22, 22];
 $headers = [
     ['Tanggal Transaksi', 'Transaction Date'],
@@ -639,7 +644,7 @@ $headers = [
     ['Angsuran', 'Installment'],
     ['Simpanan', 'Savings'],
     ['Kredit', 'Credit'],
-    ['Saldo / Sisa Pokok', 'Balance / Remaining Principal'],
+    ['Saldo', 'Balance'],
 ];
 $drawTableHeader = static function ($pdf, $xStart, $yStart) use ($headers, $widths, $headerHeight) {
     $pdf->SetDrawColor(8, 66, 41);
@@ -648,14 +653,14 @@ $drawTableHeader = static function ($pdf, $xStart, $yStart) use ($headers, $widt
     foreach ($headers as $i => [$label, $english]) {
         $pdf->SetFillColor(8, 66, 41);
         $pdf->Rect($x, $yStart, $widths[$i], $headerHeight, 'DF');
-        $pdf->SetXY($x + 1, $yStart + 2);
+        $pdf->SetXY($x + 1, $yStart + 1.5);
         $pdf->SetTextColor(255, 255, 255);
         $pdf->SetFont('helvetica', 'B', 8.5);
-        $pdf->MultiCell($widths[$i] - 2, 3.8, $label, 0, 'C', false, 0, '', '', true, 0, false, true, 8, 'M');
-        $pdf->SetXY($x + 1, $yStart + 13);
+        $pdf->MultiCell($widths[$i] - 2, 3.3, $label, 0, 'C', false, 0, '', '', true, 0, false, true, 7, 'M');
+        $pdf->SetXY($x + 1, $yStart + 11.5);
         $pdf->SetTextColor(190, 206, 198);
         $pdf->SetFont('helvetica', 'I', 7);
-        $pdf->MultiCell($widths[$i] - 2, 3.2, $english, 0, 'C', false, 0, '', '', true, 0, false, true, 10, 'T');
+        $pdf->MultiCell($widths[$i] - 2, 3, $english, 0, 'C', false, 0, '', '', true, 0, false, true, 8, 'T');
         $x += $widths[$i];
     }
 };
@@ -672,7 +677,7 @@ foreach ($angsuran as $a) {
     $saldoBerjalan = max(0, $saldoBerjalan - (float)$a['pokok_event']);
     $metodeRaw = strtolower(trim((string)($a['metode'] ?? '')));
     $metode = in_array($metodeRaw, ['cash', 'tunai'], true) ? 'Tunai' : ($metodeRaw === 'transfer' ? 'Transfer' : '-');
-    $nomorAngsuran = ($a['jenis_event'] ?? '') === 'pelunasan' ? '-' : ('Ke-' . (int)$a['angsuran_ke'] . (($a['jenis_event'] ?? '') === 'denda' ? ' denda' : ''));
+    $nomorAngsuran = in_array(($a['jenis_event'] ?? ''), ['pelunasan','denda'], true) ? '-' : ('Ke-' . (int)$a['angsuran_ke']);
     $uraian = (string)$a['keterangan_event'];
     if ($filter_anggota === '') $uraian = ($a['nama_lengkap'] ?? 'Anggota') . ' (' . ($a['kode_anggota'] ?? '-') . ') - ' . $uraian;
     $tanggalTampil = !empty($a['tanpa_waktu']) ? date('d/m/y', strtotime($tanggal)) : date('d/m/y H:i', strtotime($tanggal));

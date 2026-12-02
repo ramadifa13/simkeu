@@ -23,7 +23,7 @@ function simkeu_menu_for_role(string $role): array
             ],
             [
                 'title' => 'Peminjaman', 'icon' => 'ti ti-cash',
-                'pages' => ['pengajuan.php', 'persetujuan.php', 'pencairan.php', 'angsuran.php', 'angsuran_rescheduling.php', 'detail_angsuran.php', 'denda.php', 'pelunasan.php', 'layanan.php', 'detail_layanan.php', 'transfer_angsuran.php', 'kol.php', 'lookup_internal.php', 'limit_pinjaman.php', 'mutasi_angsuran.php'],
+                'pages' => ['pengajuan.php', 'persetujuan.php', 'pencairan.php', 'angsuran.php', 'angsuran_rescheduling.php', 'detail_angsuran.php', 'denda.php', 'pelunasan.php', 'layanan.php', 'detail_layanan.php'],
                 'children' => [
                     ['title' => 'Pengajuan', 'icon' => 'ti ti-file-plus', 'href' => 'pengajuan.php', 'pages' => ['pengajuan.php']],
                     ['title' => 'Persetujuan', 'icon' => 'ti ti-file-check', 'href' => 'persetujuan.php', 'pages' => ['persetujuan.php']],
@@ -33,7 +33,13 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Denda', 'icon' => 'ti ti-coin', 'href' => 'denda.php', 'pages' => ['denda.php']],
                     ['title' => 'Pelunasan', 'icon' => 'ti ti-flag-check', 'href' => 'pelunasan.php', 'pages' => ['pelunasan.php']],
                     ['title' => 'Macet & Layanan', 'icon' => 'ti ti-alert-triangle', 'href' => 'layanan.php?tab=macet', 'pages' => ['layanan.php', 'detail_layanan.php']],
-                    ['title' => 'Verifikasi Transfer', 'icon' => 'ti ti-building-bank', 'href' => 'transfer_angsuran.php', 'pages' => ['transfer_angsuran.php']],
+                ],
+            ],
+            [
+                'title' => 'Fitur & Layanan', 'icon' => 'ti ti-apps',
+                'pages' => ['transfer_angsuran.php', 'kol.php', 'lookup_internal.php', 'mutasi_angsuran.php', 'limit_pinjaman.php'],
+                'children' => [
+                    ['title' => 'Verifikasi Angsuran', 'icon' => 'ti ti-building-bank', 'href' => 'transfer_angsuran.php', 'pages' => ['transfer_angsuran.php']],
                     ['title' => 'Monitoring KOL', 'icon' => 'ti ti-chart-dots', 'href' => 'kol.php', 'pages' => ['kol.php']],
                     ['title' => 'Pencocokan Identitas', 'icon' => 'ti ti-id-badge-2', 'href' => 'lookup_internal.php', 'pages' => ['lookup_internal.php']],
                     ['title' => 'Pindah Angsuran', 'icon' => 'ti ti-calendar-cog', 'href' => 'mutasi_angsuran.php?jenis=kelompok', 'pages' => ['mutasi_angsuran.php']],
@@ -51,6 +57,7 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Closing Angsuran', 'icon' => 'ti ti-calendar-off', 'href' => 'closing_angsuran.php', 'pages' => ['closing_angsuran.php']],
                 ],
             ],
+            ['title' => 'Cut Off', 'icon' => 'ti ti-cash-register', 'href' => 'cutoff_harian.php', 'pages' => ['cutoff_harian.php']],
             [
                 'title' => 'Akun', 'icon' => 'ti ti-user-cog',
                 'pages' => ['profil.php', 'ubah_password.php'],
@@ -78,7 +85,7 @@ function simkeu_menu_for_role(string $role): array
             ],
             [
                 'title' => 'Pinjaman', 'icon' => 'ti ti-cash',
-                'pages' => ['pengajuan.php', 'persetujuan.php', 'pencairan.php', 'angsuran.php', 'angsuran_rescheduling.php', 'detail_angsuran.php', 'denda.php', 'pelunasan.php', 'layanan.php', 'detail_layanan.php', 'transfer_angsuran.php', 'limit_pinjaman.php', 'mutasi_angsuran.php', 'lookup_internal.php', 'kelompok_angsuran.php', 'kalender_libur.php', 'rescheduling.php'],
+                'pages' => ['pengajuan.php', 'persetujuan.php', 'pencairan.php', 'angsuran.php', 'angsuran_rescheduling.php', 'detail_angsuran.php', 'denda.php', 'pelunasan.php', 'layanan.php', 'detail_layanan.php', 'kelompok_angsuran.php', 'kalender_libur.php', 'rescheduling.php'],
                 'children' => [
                     ['title' => 'Pengajuan', 'icon' => 'ti ti-file-plus', 'href' => 'pengajuan.php', 'pages' => ['pengajuan.php']],
                     ['title' => 'Persetujuan', 'icon' => 'ti ti-file-check', 'href' => 'persetujuan.php', 'pages' => ['persetujuan.php']],
@@ -88,12 +95,20 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Denda', 'icon' => 'ti ti-coin', 'href' => 'denda.php', 'pages' => ['denda.php']],
                     ['title' => 'Pelunasan', 'icon' => 'ti ti-flag-check', 'href' => 'pelunasan.php', 'pages' => ['pelunasan.php']],
                     ['title' => 'Macet & Layanan', 'icon' => 'ti ti-alert-triangle', 'href' => 'layanan.php?tab=macet', 'pages' => ['layanan.php', 'detail_layanan.php']],
-                    ['title' => 'Limit Pinjaman Anggota', 'icon' => 'ti ti-adjustments', 'href' => 'limit_pinjaman.php', 'pages' => ['limit_pinjaman.php']],
-                    ['title' => 'Pencocokan Identitas', 'icon' => 'ti ti-id-badge-2', 'href' => 'lookup_internal.php', 'pages' => ['lookup_internal.php']],
                     ['title' => 'Kalender Libur Angsuran', 'icon' => 'ti ti-calendar-off', 'href' => 'kalender_libur.php', 'pages' => ['kalender_libur.php']],
                     ['title' => 'Rescheduling', 'icon' => 'ti ti-calendar-plus', 'href' => 'rescheduling.php', 'pages' => ['rescheduling.php']],
-                    ['title' => 'Pindah Angsuran', 'icon' => 'ti ti-calendar-cog', 'href' => 'mutasi_angsuran.php?jenis=kelompok', 'pages' => ['mutasi_angsuran.php']],
                     ['title' => 'Kelompok Angsuran', 'icon' => 'ti ti-users-group', 'href' => 'kelompok_angsuran.php', 'pages' => ['kelompok_angsuran.php']],
+                ],
+            ],
+            [
+                'title' => 'Fitur & Layanan', 'icon' => 'ti ti-apps',
+                'pages' => ['transfer_angsuran.php', 'kol.php', 'lookup_internal.php', 'mutasi_angsuran.php', 'limit_pinjaman.php'],
+                'children' => [
+                    ['title' => 'Verifikasi Angsuran', 'icon' => 'ti ti-building-bank', 'href' => 'transfer_angsuran.php', 'pages' => ['transfer_angsuran.php']],
+                    ['title' => 'Monitoring KOL', 'icon' => 'ti ti-chart-dots', 'href' => 'kol.php', 'pages' => ['kol.php']],
+                    ['title' => 'Pencocokan Identitas', 'icon' => 'ti ti-id-badge-2', 'href' => 'lookup_internal.php', 'pages' => ['lookup_internal.php']],
+                    ['title' => 'Pindah Angsuran', 'icon' => 'ti ti-calendar-cog', 'href' => 'mutasi_angsuran.php?jenis=kelompok', 'pages' => ['mutasi_angsuran.php']],
+                    ['title' => 'Limit Pinjaman Anggota', 'icon' => 'ti ti-adjustments', 'href' => 'limit_pinjaman.php', 'pages' => ['limit_pinjaman.php']],
                 ],
             ],
             [
@@ -113,6 +128,7 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Laba & Kas Pinjaman', 'icon' => 'ti ti-chart-histogram', 'href' => 'laporan_laba.php', 'pages' => ['laporan_laba.php']],
                 ],
             ],
+            ['title' => 'Cut Off', 'icon' => 'ti ti-cash-register', 'href' => 'cutoff_harian.php', 'pages' => ['cutoff_harian.php']],
             ['title' => 'SHU', 'icon' => 'ti ti-calculator', 'href' => 'shu.php', 'pages' => ['shu.php', 'shu_anggota.php', 'shu_laporan.php']],
             [
                 'title' => 'Data Master', 'icon' => 'ti ti-database',

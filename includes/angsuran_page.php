@@ -141,8 +141,8 @@ function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $met
     $s = $db->prepare('SELECT id,saldo FROM simpanan WHERE anggota_id=? AND jenis_simpanan_id=? FOR UPDATE'); $s->execute([$a['anggota_id'],$jenisAngsuran]); $simpanan=$s->fetch(PDO::FETCH_ASSOC);
     if ($simpanan) $db->prepare('UPDATE simpanan SET saldo=? WHERE id=?')->execute([(float)$simpanan['saldo']+$total,$simpanan['id']]);
     else $db->prepare('INSERT INTO simpanan (anggota_id,jenis_simpanan_id,saldo) VALUES (?,?,?)')->execute([$a['anggota_id'],$jenisAngsuran,$total]);
-    $db->prepare("INSERT INTO layanan_pembayaran (angsuran_id,pinjaman_id,user_id,jenis,jumlah,metode,bukti) VALUES (?,?,?,'angsuran',?,?, '')")
-        ->execute([$id,$a['pinjaman_id'],$user_id,$total,$metode]);
+    $db->prepare("INSERT INTO layanan_pembayaran (angsuran_id,pinjaman_id,user_id,jenis,jumlah,metode,bukti,transaksi_id) VALUES (?,?,?,'angsuran',?,?, '',?)")
+        ->execute([$id,$a['pinjaman_id'],$user_id,$total,$metode,$transaksi_id]);
     if ($jumlahSimpanan > 0) catatTabunganDariAngsuran($db, $a, $jumlahSimpanan, $jenisSimpanan, $metode, $user_id, $waktu_proses);
     layananAudit($db,$a['pinjaman_id'],'bayar_angsuran','Checkout keranjang; angsuran '.$id.'; Rp '.$total.'; '.$metode.'; tgl '.$tanggal_bayar);
     return ['nomor' => $a['angsuran_ke'], 'total' => $total, 'tabungan' => $jumlahSimpanan, 'jenis_simpanan_id' => $jenisAngsuran];
@@ -496,7 +496,7 @@ if ($_POST) {
                 $stmt_insert_simpanan->execute([':anggota_id' => (int) $angsuran_data['anggota_id'], ':jenis_angsuran_id' => (int) $jenis_angsuran_id, ':saldo' => $total_bayar]);
             }
             
-            $db->prepare("INSERT INTO layanan_pembayaran (angsuran_id,pinjaman_id,user_id,jenis,jumlah,metode,bukti) VALUES (?,?,?,'angsuran',?,?,?)")->execute([$id,$angsuran_data['pinjaman_id'],$user_id,$total_bayar,$metode,'']);
+            $db->prepare("INSERT INTO layanan_pembayaran (angsuran_id,pinjaman_id,user_id,jenis,jumlah,metode,bukti,transaksi_id) VALUES (?,?,?,'angsuran',?,?,?,?)")->execute([$id,$angsuran_data['pinjaman_id'],$user_id,$total_bayar,$metode,'',$transaksi_id]);
             layananAudit($db,$angsuran_data['pinjaman_id'],'bayar_angsuran','Angsuran '.$id.'; Rp '.$total_bayar.'; '.$metode.'; denda '.$denda.'; manual '.$denda_manual);
             $db->commit();
             $_SESSION['success'] = "Pembayaran angsuran ke-" . $angsuran_data['angsuran_ke'] . " berhasil dicatat. Kas bertambah " . formatRupiah($total_bayar);

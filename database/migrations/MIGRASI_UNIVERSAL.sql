@@ -920,3 +920,48 @@ CREATE TABLE IF NOT EXISTS `closing_laporan_keuangan` (
   `ttd_pengurus` MEDIUMTEXT NULL,
   PRIMARY KEY (`id`), UNIQUE KEY `uniq_closing_laporan_bulan` (`bulan`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Cut off kas harian per teller. Nilai uang fisik disimpan sebagai snapshot
+-- agar setoran dan koreksi transaksi setelah penutupan tidak mengubah laporan lama.
+CREATE TABLE IF NOT EXISTS `teller_cutoff_harian` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `tanggal` DATE NOT NULL,
+  `teller_id` INT NOT NULL,
+  `status` ENUM('terkirim','diterima','ditolak') NOT NULL DEFAULT 'terkirim',
+  `saldo_awal` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_masuk` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_keluar` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `transfer_non_tunai` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `saldo_seharusnya` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `saldo_fisik` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `selisih` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `ringkasan_json` MEDIUMTEXT NOT NULL,
+  `rincian_uang_json` TEXT NOT NULL,
+  `checklist_json` TEXT NOT NULL,
+  `catatan` TEXT NULL,
+  `alasan_penolakan` TEXT NULL,
+  `dikirim_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `diterima_oleh` INT NULL,
+  `diterima_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_cutoff_harian_tanggal` (`tanggal`),
+  KEY `idx_cutoff_harian_tanggal` (`tanggal`),
+  KEY `idx_cutoff_harian_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE `teller_cutoff_harian`
+  ADD COLUMN IF NOT EXISTS `shift` VARCHAR(80) NOT NULL DEFAULT '08.00 - 16.00 WIB' AFTER `teller_id`,
+  ADD COLUMN IF NOT EXISTS `lpm` VARCHAR(30) NOT NULL DEFAULT 'Minggu ke-1' AFTER `shift`,
+  ADD COLUMN IF NOT EXISTS `alasan_penolakan` TEXT NULL AFTER `catatan`,
+  MODIFY COLUMN `status` ENUM('terkirim','diterima','ditolak') NOT NULL DEFAULT 'terkirim';
+SET @cutoff_unique_date_exists = (
+  SELECT COUNT(*) FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='teller_cutoff_harian'
+    AND INDEX_NAME='uniq_cutoff_harian_tanggal'
+);
+SET @cutoff_unique_date_sql = IF(@cutoff_unique_date_exists>0,
+  'SELECT 1',
+  'ALTER TABLE teller_cutoff_harian ADD UNIQUE KEY uniq_cutoff_harian_tanggal (tanggal)'
+);
+PREPARE cutoff_unique_date_stmt FROM @cutoff_unique_date_sql;
+EXECUTE cutoff_unique_date_stmt;
+DEALLOCATE PREPARE cutoff_unique_date_stmt;

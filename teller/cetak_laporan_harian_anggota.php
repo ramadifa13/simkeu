@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../config/bootstrap.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../tcpdf/tcpdf.php';
+require_once __DIR__ . '/../includes/statement_pdf_helper.php';
 
 if (!isLoggedIn() || (!isTeller() && !isAdmin())) {
     http_response_code(403);
@@ -16,7 +17,7 @@ if (!$parsed || $parsed->format('Y-m-d') !== $tanggal || $anggotaId < 1) {
     exit('Tanggal atau anggota tidak valid.');
 }
 
-$q = $db->prepare('SELECT id,kode_anggota,nama_lengkap,alamat,telepon,user_id FROM anggota WHERE id=?');
+$q = $db->prepare('SELECT id,kode_anggota,nama_lengkap,alamat,telepon,user_id,rekening_bank FROM anggota WHERE id=?');
 $q->execute([$anggotaId]);
 $anggota = $q->fetch(PDO::FETCH_ASSOC);
 if (!$anggota) {
@@ -38,7 +39,7 @@ foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         'uraian' => trim((string) ($r['keterangan'] ?: $r['produk'])),
         'metode' => '-',
         'angsuran' => 0.0, 'simpanan' => $isDebit ? 0.0 : (float) $r['jumlah'],
-        'debet' => $isDebit ? (float) $r['jumlah'] : 0.0, 'arah' => $r['arah'],
+        'debet' => $isDebit ? (float) $r['jumlah'] : 0.0, 'arah' => $r['arah'], 'priority'=>0,
     ];
 }
 
@@ -58,7 +59,7 @@ foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         'tanggal' => $r['tanggal'], 'kode' => $r['kode'],
         'uraian' => 'Pembayaran pinjaman ' . $r['kode_pinjaman'] . ' (' . $r['cicilan'] . ')',
         'metode' => $r['metode'] === 'transfer' ? 'Transfer' : 'Tunai',
-        'angsuran' => (float) $r['jumlah'], 'simpanan' => 0.0, 'debet' => 0.0, 'arah' => 'angsuran',
+        'angsuran' => (float) $r['jumlah'], 'simpanan' => 0.0, 'debet' => 0.0, 'arah' => 'angsuran', 'priority'=>0,
     ];
 }
 $q = $db->prepare("SELECT t.tanggal_transaksi tanggal,t.kode_transaksi kode,t.keterangan,t.jumlah
@@ -72,12 +73,34 @@ foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         'tanggal' => $r['tanggal'], 'kode' => $r['kode'],
         'uraian' => trim((string) ($r['keterangan'] ?: 'Pembayaran angsuran')),
         'metode' => 'Tunai',
-        'angsuran' => (float) $r['jumlah'], 'simpanan' => 0.0, 'debet' => 0.0, 'arah' => 'angsuran',
+        'angsuran' => (float) $r['jumlah'], 'simpanan' => 0.0, 'debet' => 0.0, 'arah' => 'angsuran', 'priority'=>0,
+    ];
+}
+
+// Denda adalah transaksi kredit tersendiri dan dicetak setelah baris angsuran terkait.
+$q=$db->prepare("SELECT COALESCE(k.tanggal,b.created_at) AS tanggal,t.kode_transaksi AS kode,b.metode,
+        a.angsuran_ke,p.kode_pinjaman,b.jumlah
+    FROM layanan_bayar_denda b
+    JOIN angsuran a ON a.id=b.angsuran_id
+    JOIN pinjaman p ON p.id=b.pinjaman_id
+    JOIN transaksi t ON t.id=b.transaksi_id
+    LEFT JOIN kas k ON k.transaksi_id=t.id
+    WHERE p.anggota_id=? AND DATE(COALESCE(k.tanggal,b.created_at))=? AND COALESCE(k.jumlah,b.jumlah)>0
+    ORDER BY COALESCE(k.tanggal,b.created_at),b.id");
+$q->execute([$anggotaId,$tanggal]);
+foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r){
+    $rows[]=[
+        'tanggal'=>$r['tanggal'],'kode'=>$r['kode'],
+        'uraian'=>'Pembayaran denda angsuran ke-'.(int)$r['angsuran_ke'].' - '.$r['kode_pinjaman'],
+        'metode'=>$r['metode']==='transfer'?'Transfer':'Tunai',
+        'angsuran'=>(float)$r['jumlah'],'simpanan'=>0.0,'debet'=>0.0,'arah'=>'denda','priority'=>1,
     ];
 }
 usort($rows, static function ($a, $b) {
     $cmp = strcmp((string) $a['tanggal'], (string) $b['tanggal']);
-    return $cmp !== 0 ? $cmp : strcmp((string) $a['kode'], (string) $b['kode']);
+    if ($cmp!==0) return $cmp;
+    $cmp=(int)($a['priority']??0)<=>(int)($b['priority']??0);
+    return $cmp!==0?$cmp:strcmp((string) $a['kode'], (string) $b['kode']);
 });
 
 // Saldo di statement adalah saldo simpanan berjalan; angsuran ditampilkan terpisah.
@@ -106,131 +129,8 @@ $q = $db->prepare("SELECT GROUP_CONCAT(DISTINCT p.kode_pinjaman ORDER BY p.id DE
     WHERE p.anggota_id=?");
 $q->execute([$anggotaId]);
 $infoPinjaman = $q->fetch(PDO::FETCH_ASSOC) ?: [];
-$koperasi = $db->query('SELECT nama,alamat,telepon,email FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC)
+$koperasi = $db->query('SELECT * FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC)
     ?: ['nama' => APP_NAME, 'alamat' => '', 'telepon' => '', 'email' => ''];
 
-class SimkeuMemberStatementPdf extends TCPDF
-{
-    public function Footer()
-    {
-        $this->SetY(-12);
-        $this->SetFont('helvetica', 'I', 8);
-        $this->Cell(0, 5, 'StatementMPS · Created By MPS · Halaman ' . $this->getAliasNumPage() . ' / Page ' . $this->getAliasNbPages(), 0, 0, 'R');
-    }
-}
-
-$pdf = new SimkeuMemberStatementPdf('L', 'mm', 'A4', true, 'UTF-8', false);
-$pdf->SetCreator(APP_NAME);
-$pdf->SetTitle('Laporan Transaksi Angsuran ' . $anggota['kode_anggota']);
-$pdf->SetMargins(13, 13, 13);
-$pdf->SetAutoPageBreak(true, 17);
-$pdf->setPrintHeader(false);
-$pdf->setPrintFooter(true);
-$pdf->AddPage();
-$pdf->SetFont('helvetica', 'B', 16);
-$pdf->Cell(0, 8, $koperasi['nama'], 0, 1, 'C');
-$pdf->SetFont('helvetica', '', 9);
-$pdf->Cell(0, 5, trim((string) $koperasi['alamat']), 0, 1, 'C');
-$pdf->Ln(2);
-$pdf->SetFont('helvetica', 'B', 13);
-$pdf->Cell(0, 7, 'LAPORAN TRANSAKSI ANGSURAN', 0, 1, 'C');
-$pdf->SetFont('helvetica', 'I', 9);
-$pdf->Cell(0, 5, 'STATEMENT OF FINANCIAL TRANSACTION', 0, 1, 'C');
-$pdf->Ln(3);
-
-$pdf->SetFont('helvetica', 'B', 9);
-$pdf->Cell(33, 5, 'Kepada Yth. / To');
-$pdf->SetFont('helvetica', '', 9);
-$pdf->Cell(105, 5, ': ' . $anggota['nama_lengkap']);
-$pdf->SetFont('helvetica', 'B', 9);
-$pdf->Cell(38, 5, 'Tanggal Laporan / Date');
-$pdf->SetFont('helvetica', '', 9);
-$pdf->Cell(0, 5, ': ' . date('d/m/Y'), 0, 1);
-$pdf->SetFont('helvetica', 'B', 9);
-$pdf->Cell(33, 5, 'Alamat / Address');
-$pdf->SetFont('helvetica', '', 9);
-$pdf->Cell(105, 5, ': ' . ($anggota['alamat'] ?: '-'));
-$pdf->SetFont('helvetica', 'B', 9);
-$pdf->Cell(38, 5, 'Periode Transaksi');
-$pdf->SetFont('helvetica', '', 9);
-$pdf->Cell(0, 5, ': ' . $parsed->format('d/m/Y') . ' - ' . $parsed->format('d/m/Y'), 0, 1);
-$pdf->SetFont('helvetica', 'B', 9);
-$pdf->Cell(33, 5, 'No. Rekening / Account');
-$pdf->SetFont('helvetica', '', 9);
-$pdf->Cell(105, 5, ': ' . $anggota['kode_anggota'] . ' / User ID ' . $anggota['user_id']);
-$pdf->SetFont('helvetica', 'B', 9);
-$pdf->Cell(38, 5, 'Produk / Pinjaman');
-$pdf->SetFont('helvetica', '', 9);
-$pdf->Cell(0, 5, ': ' . (($infoPinjaman['produk'] ?? '') ?: '-') . ' / ' . (($infoPinjaman['pinjaman'] ?? '') ?: '-'), 0, 1);
-$pdf->SetFont('helvetica', 'B', 9);
-$pdf->Cell(33, 5, 'Valuta / Currency');
-$pdf->SetFont('helvetica', '', 9);
-$pdf->Cell(105, 5, ': IDR');
-$pdf->SetFont('helvetica', 'B', 9);
-$pdf->Cell(38, 5, 'Bunga / Margin');
-$pdf->SetFont('helvetica', '', 9);
-$pdf->Cell(0, 5, ': ' . (($infoPinjaman['bunga'] ?? '') ?: '-'), 0, 1);
-$pdf->Ln(4);
-
-$widths = [28, 72, 28, 28, 28, 28, 37];
-$headers = [
-    ['Tanggal Transaksi', 'Transaction Date'],
-    ['Uraian Transaksi', 'Transaction Description'],
-    ['Metode', 'Method'],
-    ['Angsuran', 'Installment'],
-    ['Simpanan', 'Savings'],
-    ['Debet', 'Debit'],
-    ['Saldo', 'Balance'],
-];
-$pdf->SetFillColor(8, 66, 41);
-$pdf->SetTextColor(255, 255, 255);
-$pdf->SetFont('helvetica', 'B', 8);
-foreach ($headers as $i => $label) {
-    $pdf->MultiCell($widths[$i], 10, $label[0] . "\n" . $label[1], 1, 'C', true, 0);
-}
-$pdf->Ln();
-$pdf->SetTextColor(30, 50, 43);
-$pdf->SetFont('helvetica', '', 8);
-$totalAngsuran = 0.0;
-$totalSimpanan = 0.0;
-$totalDebet = 0.0;
-foreach ($rows as $r) {
-    $angsuran = (float) $r['angsuran'];
-    $simpanan = (float) $r['simpanan'];
-    $debet = (float) $r['debet'];
-    $saldo += $simpanan - $debet;
-    $totalAngsuran += $angsuran;
-    $totalSimpanan += $simpanan;
-    $totalDebet += $debet;
-    $pdf->Cell($widths[0], 7, date('d/m/Y H:i', strtotime($r['tanggal'])), 1);
-    $pdf->Cell($widths[1], 7, mb_substr($r['uraian'], 0, 50), 1);
-    $pdf->Cell($widths[2], 7, $r['metode'] ?? '-', 1, 0, 'C');
-    $pdf->Cell($widths[3], 7, $angsuran > 0 ? formatRupiah($angsuran) : '-', 1, 0, 'R');
-    $pdf->Cell($widths[4], 7, $simpanan > 0 ? formatRupiah($simpanan) : '-', 1, 0, 'R');
-    $pdf->Cell($widths[5], 7, $debet > 0 ? formatRupiah($debet) : '-', 1, 0, 'R');
-    $pdf->Cell($widths[6], 7, formatRupiah($saldo), 1, 0, 'R');
-    $pdf->Ln();
-}
-if (!$rows) {
-    $pdf->Cell(array_sum($widths), 8, 'Tidak ada transaksi pada tanggal ini.', 1, 1, 'C');
-}
-$pdf->SetFont('helvetica', 'B', 8);
-$pdf->Cell($widths[0] + $widths[1] + $widths[2], 8, 'Total transaksi hari ini', 1);
-$pdf->Cell($widths[3], 8, formatRupiah($totalAngsuran), 1, 0, 'R');
-$pdf->Cell($widths[4], 8, formatRupiah($totalSimpanan), 1, 0, 'R');
-$pdf->Cell($widths[5], 8, formatRupiah($totalDebet), 1, 0, 'R');
-$pdf->Cell($widths[6], 8, formatRupiah($saldo), 1, 1, 'R');
-
-$pdf->Ln(5);
-$pdf->SetFont('helvetica', 'B', 10);
-$pdf->Cell(0, 7, 'Hari libur angsuran pada bulan ini', 0, 1);
-$pdf->SetFont('helvetica', '', 9);
-if ($libur) {
-    foreach ($libur as $h) {
-        $pdf->Cell(0, 5, date('d/m/Y', strtotime($h['tanggal'])) . ' - ' . $h['nama'], 0, 1);
-    }
-} else {
-    $pdf->Cell(0, 5, 'Tidak ada hari libur angsuran yang tercatat.', 0, 1);
-}
-
-$pdf->Output('laporan-transaksi-' . $anggota['kode_anggota'] . '-' . $tanggal . '.pdf', 'I');
+require __DIR__ . '/../includes/member_daily_pdf_render.php';
+exit;

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/bootstrap.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/statement_pdf_helper.php';
 
 // Load TCPDF
 require_once __DIR__ . '/../tcpdf/tcpdf.php';
@@ -171,13 +172,20 @@ $kas_transactions = $stmt_kas->fetchAll(PDO::FETCH_ASSOC);
 // BUAT PDF
 // ============================================
 
-// Buat PDF baru
-$pdf = new TCPDF('P', 'mm', 'A4', true, 'UTF-8', false);
+// Gunakan kop, logo unggahan, watermark, dan footer standar laporan angsuran.
+$pdf = new SimkeuStatementPDF('P', 'mm', 'A4', true, 'UTF-8', false);
 
 // Set document information
 $pdf->SetCreator('Koperasi System');
 $pdf->SetAuthor('Teller');
 $pdf->SetTitle('Laporan Harian');
+$pdf->organizationName = (string) $koperasi['nama'];
+$pdf->documentTitle = 'LAPORAN HARIAN TRANSAKSI';
+$pdf->documentSubtitle = 'DAILY TRANSACTION STATEMENT';
+$pdf->watermarkPath = statementLogoPath($koperasi);
+$pdf->statementStart = $selected_date;
+$pdf->statementEnd = $selected_date;
+$pdf->createdAt = date('d/m/Y H:i');
 $pdf->SetSubject('Laporan Harian Transaksi');
 
 // Set default header data - KOSONGKAN HEADER BAWAAN
@@ -188,12 +196,12 @@ $pdf->setHeaderFont(Array('helvetica', '', 10));
 $pdf->setFooterFont(Array('helvetica', '', 8));
 
 // Set margins
-$pdf->SetMargins(15, 45, 15);
+$pdf->SetMargins(10, 49, 10);
 $pdf->SetHeaderMargin(0);
-$pdf->SetFooterMargin(10);
+$pdf->SetFooterMargin(20);
 
 // Set auto page breaks
-$pdf->SetAutoPageBreak(TRUE, 25);
+$pdf->SetAutoPageBreak(TRUE, 24);
 
 // ============================================
 // FUNGSI UNTUK MEMBUAT KOP
@@ -259,44 +267,65 @@ function buatHeaderLaporan($pdf, $selected_date) {
 
 // Add a page
 $pdf->AddPage();
+$pdf->SetTextColor(25, 45, 35);
+$pdf->SetDrawColor(8, 66, 41);
+$pdf->SetY(48);
+$pdf->SetFont('helvetica', 'B', 9);
+$pdf->Cell(95, 6, 'Periode Laporan / Report Date : ' . date('d/m/Y', strtotime($selected_date)), 0, 0, 'L');
+$pdf->SetFont('helvetica', 'I', 8);
+$pdf->SetTextColor(115, 125, 120);
+$pdf->Cell(95, 6, 'Dicetak / Printed : ' . date('d/m/Y H:i'), 0, 1, 'R');
+$pdf->SetTextColor(25, 45, 35);
 
-// Buat kop
-buatKop($pdf, $koperasi, $selected_date);
-
-// Buat header laporan
-buatHeaderLaporan($pdf, $selected_date);
+function dailyPdfTableHeader($pdf, array $columns): void {
+    $pdf->SetDrawColor(8, 66, 41); $pdf->SetFillColor(8, 66, 41); $pdf->SetTextColor(255, 255, 255);
+    $height = 11; $startY = $pdf->GetY();
+    foreach ($columns as [$width, $id, $en]) {
+        $x=$pdf->GetX(); $y=$pdf->GetY();
+        $pdf->Rect($x,$y,$width,$height,'DF');
+        $pdf->SetXY($x+1,$y+1); $pdf->SetFont('helvetica','B',7);
+        $pdf->Cell($width-2,4,$id,0,0,'C');
+        $pdf->SetXY($x+1,$y+5); $pdf->SetFont('helvetica','I',5.7); $pdf->SetTextColor(205,222,214);
+        $pdf->Cell($width-2,4,$en,0,0,'C');
+        $pdf->SetXY($x+$width,$y); $pdf->SetTextColor(255,255,255);
+    }
+    $pdf->SetXY(10,$startY+$height); $pdf->SetTextColor(25,45,35);
+}
 
 // ============================================
 // RINGKASAN STATISTIK
 // ============================================
 $pdf->SetFont('helvetica', 'B', 12);
+$pdf->SetTextColor(8, 66, 41);
 $pdf->Cell(0, 7, 'RINGKASAN STATISTIK', 0, 1, 'L');
+$pdf->SetTextColor(25, 45, 35);
 $pdf->Ln(2);
 
 $pdf->SetFont('helvetica', '', 9);
-$pdf->SetFillColor(240, 240, 240);
+$pdf->SetDrawColor(8, 66, 41);
+$pdf->SetFillColor(241, 247, 243);
 
 // Baris 1
-$pdf->Cell(90, 7, 'Transaksi Simpanan: ' . $summary['total_transaksi'], 1, 0, 'L', 1);
-$pdf->Cell(90, 7, 'Pembayaran Angsuran: ' . $angsuran_summary['total_angsuran'], 1, 1, 'L', 1);
+$pdf->Cell(95, 7, 'Transaksi Simpanan: ' . $summary['total_transaksi'], 1, 0, 'L', 1);
+$pdf->Cell(95, 7, 'Pembayaran Angsuran: ' . $angsuran_summary['total_angsuran'], 1, 1, 'L', 1);
 
 // Baris 2
-$pdf->Cell(90, 7, 'Total Setoran: ' . formatRupiah($summary['total_setoran']), 1, 0, 'L', 1);
-$pdf->Cell(90, 7, 'Total Angsuran: ' . formatRupiah($angsuran_summary['total_pembayaran_angsuran']), 1, 1, 'L', 1);
+$pdf->Cell(95, 7, 'Total Setoran: ' . formatRupiah($summary['total_setoran']), 1, 0, 'L', 1);
+$pdf->Cell(95, 7, 'Total Angsuran: ' . formatRupiah($angsuran_summary['total_pembayaran_angsuran']), 1, 1, 'L', 1);
 
 // Baris 3
-$pdf->Cell(90, 7, 'Total Penarikan: ' . formatRupiah($summary['total_penarikan']), 1, 0, 'L', 1);
-$pdf->Cell(90, 7, 'Jumlah Setoran: ' . $summary['jumlah_setoran'] . ' transaksi', 1, 1, 'L', 1);
+$pdf->Cell(95, 7, 'Total Penarikan: ' . formatRupiah($summary['total_penarikan']), 1, 0, 'L', 1);
+$pdf->Cell(95, 7, 'Jumlah Setoran: ' . $summary['jumlah_setoran'] . ' transaksi', 1, 1, 'L', 1);
 
 // Baris 4
-$pdf->Cell(90, 7, 'Penerimaan Kas: ' . formatRupiah($penerimaan), 1, 0, 'L', 1);
-$pdf->Cell(90, 7, 'Pengeluaran Kas: ' . formatRupiah($pengeluaran), 1, 1, 'L', 1);
+$pdf->Cell(95, 7, 'Penerimaan Kas: ' . formatRupiah($penerimaan), 1, 0, 'L', 1);
+$pdf->Cell(95, 7, 'Pengeluaran Kas: ' . formatRupiah($pengeluaran), 1, 1, 'L', 1);
 
 // Baris 5 - Selisih
 $selisih_kas = $penerimaan - $pengeluaran;
-$pdf->SetFillColor(232, 241, 236);
-$pdf->Cell(90, 7, 'Selisih Kas: ' . formatRupiah($selisih_kas), 1, 0, 'L', 1);
-$pdf->Cell(90, 7, '', 1, 1, 'L', 1);
+$pdf->SetFillColor(225, 239, 229);
+$pdf->Cell(95, 7, 'Selisih Kas: ' . formatRupiah($selisih_kas), 1, 0, 'L', 1);
+$pdf->Cell(95, 7, '', 1, 1, 'L', 1);
 
 $pdf->Ln(5);
 
@@ -304,22 +333,16 @@ $pdf->Ln(5);
 // TRANSAKSI SIMPANAN
 // ============================================
 $pdf->SetFont('helvetica', 'B', 11);
+$pdf->SetTextColor(8, 66, 41);
 $pdf->Cell(0, 7, 'A. TRANSAKSI SIMPANAN', 0, 1, 'L');
+$pdf->SetTextColor(25, 45, 35);
 $pdf->Ln(2);
 
 if (empty($transactions)) {
     $pdf->SetFont('helvetica', '', 9);
     $pdf->Cell(0, 6, 'Tidak ada transaksi simpanan', 0, 1, 'L');
 } else {
-    // Header tabel
-    $pdf->SetFont('helvetica', 'B', 8);
-    $pdf->SetFillColor(226, 237, 231);
-    $pdf->Cell(20, 7, 'Waktu', 1, 0, 'C', 1);
-    $pdf->Cell(25, 7, 'Kode', 1, 0, 'C', 1);
-    $pdf->Cell(45, 7, 'Nama Anggota', 1, 0, 'C', 1);
-    $pdf->Cell(20, 7, 'Jenis', 1, 0, 'C', 1);
-    $pdf->Cell(25, 7, 'Transaksi', 1, 0, 'C', 1);
-    $pdf->Cell(35, 7, 'Jumlah', 1, 1, 'C', 1);
+    dailyPdfTableHeader($pdf, [[22,'Waktu','Time'],[26,'Kode','Member Code'],[48,'Nama Anggota','Member Name'],[20,'Jenis','Type'],[30,'Transaksi','Transaction'],[44,'Jumlah','Amount']]);
     
     // Data
     $pdf->SetFont('helvetica', '', 7);
@@ -328,12 +351,13 @@ if (empty($transactions)) {
         $jenis_trans = ucfirst($t['jenis_transaksi']);
         $jumlah = ($t['jenis_transaksi'] == 'setoran' ? '+' : '-') . ' ' . formatRupiah($t['jumlah']);
         
-        $pdf->Cell(20, 6, $waktu, 1, 0, 'C');
-        $pdf->Cell(25, 6, $t['kode_anggota'], 1, 0, 'L');
-        $pdf->Cell(45, 6, substr($t['nama_lengkap'], 0, 20), 1, 0, 'L');
+        $pdf->SetDrawColor(8,66,41);
+        $pdf->Cell(22, 6, $waktu, 1, 0, 'C');
+        $pdf->Cell(26, 6, $t['kode_anggota'], 1, 0, 'L');
+        $pdf->Cell(48, 6, substr($t['nama_lengkap'], 0, 25), 1, 0, 'L');
         $pdf->Cell(20, 6, $t['kode_jenis'], 1, 0, 'C');
-        $pdf->Cell(25, 6, $jenis_trans, 1, 0, 'C');
-        $pdf->Cell(35, 6, $jumlah, 1, 1, 'R');
+        $pdf->Cell(30, 6, $jenis_trans, 1, 0, 'C');
+        $pdf->Cell(44, 6, $jumlah, 1, 1, 'R');
     }
 }
 $pdf->Ln(5);
@@ -342,25 +366,16 @@ $pdf->Ln(5);
 // PEMBAYARAN ANGSURAN
 // ============================================
 $pdf->SetFont('helvetica', 'B', 11);
+$pdf->SetTextColor(8, 66, 41);
 $pdf->Cell(0, 7, 'B. PEMBAYARAN ANGSURAN', 0, 1, 'L');
+$pdf->SetTextColor(25, 45, 35);
 $pdf->Ln(2);
 
 if (empty($angsuran)) {
     $pdf->SetFont('helvetica', '', 9);
     $pdf->Cell(0, 6, 'Tidak ada pembayaran angsuran', 0, 1, 'L');
 } else {
-    // Header tabel
-    $pdf->SetFont('helvetica', 'B', 8);
-    $pdf->SetFillColor(226, 237, 231);
-    $pdf->Cell(13, 7, 'Waktu', 1, 0, 'C', 1);
-    $pdf->Cell(19, 7, 'Tgl Bayar', 1, 0, 'C', 1);
-    $pdf->Cell(19, 7, 'Jatuh Tempo', 1, 0, 'C', 1);
-    $pdf->Cell(20, 7, 'Kode', 1, 0, 'C', 1);
-    $pdf->Cell(34, 7, 'Nama Anggota', 1, 0, 'C', 1);
-    $pdf->Cell(25, 7, 'Pinjaman', 1, 0, 'C', 1);
-    $pdf->Cell(10, 7, 'Ke', 1, 0, 'C', 1);
-    $pdf->Cell(25, 7, 'Metode', 1, 0, 'C', 1);
-    $pdf->Cell(15, 7, 'Jumlah', 1, 1, 'C', 1);
+    dailyPdfTableHeader($pdf, [[12,'Waktu','Time'],[17,'Tgl Bayar','Payment Date'],[17,'Jatuh Tempo','Due Date'],[18,'Kode','Member Code'],[27,'Nama Anggota','Member Name'],[22,'Pinjaman','Loan'],[36,'Uraian Transaksi','Transaction Description'],[23,'Metode','Method'],[18,'Jumlah','Amount']]);
 
     // Data
     $pdf->SetFont('helvetica', '', 7);
@@ -369,19 +384,29 @@ if (empty($angsuran)) {
         $tgl_bayar = $a['tanggal_bayar'] ? date('d/m/Y', strtotime($a['tanggal_bayar'])) : '-';
         $tgl_tempo = date('d/m/Y', strtotime($a['tanggal_jatuh_tempo']));
         $jumlah = formatRupiah($a['jumlah_angsuran']);
-        if ($a['denda'] > 0) {
-            $jumlah .= ' + denda ' . formatRupiah($a['denda']);
+        $pdf->SetDrawColor(8,66,41);
+        $pdf->SetFont('helvetica', '', 6);
+        $pdf->Cell(12, 6, $waktu, 1, 0, 'C');
+        $pdf->Cell(17, 6, $tgl_bayar, 1, 0, 'C');
+        $pdf->Cell(17, 6, $tgl_tempo, 1, 0, 'C');
+        $pdf->Cell(18, 6, $a['kode_anggota'], 1, 0, 'L');
+        $pdf->Cell(27, 6, substr($a['nama_lengkap'], 0, 15), 1, 0, 'L');
+        $pdf->Cell(22, 6, $a['kode_pinjaman'], 1, 0, 'L');
+        $pdf->Cell(36, 6, 'Pembayaran angsuran ke-' . $a['angsuran_ke'], 1, 0, 'L');
+        $pdf->Cell(23, 6, $a['metode_pembayaran'] ?: 'Tunai', 1, 0, 'C');
+        $pdf->Cell(18, 6, $jumlah, 1, 1, 'R');
+        if ((float) $a['denda'] > 0) {
+            $pdf->Cell(12, 6, $waktu, 1, 0, 'C');
+            $pdf->Cell(17, 6, $tgl_bayar, 1, 0, 'C');
+            $pdf->Cell(17, 6, $tgl_tempo, 1, 0, 'C');
+            $pdf->Cell(18, 6, $a['kode_anggota'], 1, 0, 'L');
+            $pdf->Cell(27, 6, substr($a['nama_lengkap'], 0, 15), 1, 0, 'L');
+            $pdf->Cell(22, 6, $a['kode_pinjaman'], 1, 0, 'L');
+            $pdf->Cell(36, 6, 'Pembayaran denda angsuran ke-' . $a['angsuran_ke'], 1, 0, 'L');
+            $pdf->Cell(23, 6, $a['metode_pembayaran'] ?: 'Tunai', 1, 0, 'C');
+            $pdf->Cell(18, 6, formatRupiah($a['denda']), 1, 1, 'R');
         }
-        
-        $pdf->Cell(13, 6, $waktu, 1, 0, 'C');
-        $pdf->Cell(19, 6, $tgl_bayar, 1, 0, 'C');
-        $pdf->Cell(19, 6, $tgl_tempo, 1, 0, 'C');
-        $pdf->Cell(20, 6, $a['kode_anggota'], 1, 0, 'L');
-        $pdf->Cell(34, 6, substr($a['nama_lengkap'], 0, 18), 1, 0, 'L');
-        $pdf->Cell(25, 6, $a['kode_pinjaman'], 1, 0, 'L');
-        $pdf->Cell(10, 6, $a['angsuran_ke'], 1, 0, 'C');
-        $pdf->Cell(25, 6, $a['metode_pembayaran'] ?: 'Tunai', 1, 0, 'C');
-        $pdf->Cell(15, 6, $jumlah, 1, 1, 'R');
+        $pdf->SetFont('helvetica', '', 7);
     }
 }
 $pdf->Ln(5);
@@ -390,20 +415,16 @@ $pdf->Ln(5);
 // TRANSAKSI KAS
 // ============================================
 $pdf->SetFont('helvetica', 'B', 11);
+$pdf->SetTextColor(8, 66, 41);
 $pdf->Cell(0, 7, 'C. TRANSAKSI KAS', 0, 1, 'L');
+$pdf->SetTextColor(25, 45, 35);
 $pdf->Ln(2);
 
 if (empty($kas_transactions)) {
     $pdf->SetFont('helvetica', '', 9);
     $pdf->Cell(0, 6, 'Tidak ada transaksi kas', 0, 1, 'L');
 } else {
-    // Header tabel
-    $pdf->SetFont('helvetica', 'B', 8);
-    $pdf->SetFillColor(226, 237, 231);
-    $pdf->Cell(20, 7, 'Waktu', 1, 0, 'C', 1);
-    $pdf->Cell(20, 7, 'Jenis', 1, 0, 'C', 1);
-    $pdf->Cell(80, 7, 'Keterangan', 1, 0, 'C', 1);
-    $pdf->Cell(35, 7, 'Jumlah', 1, 1, 'C', 1);
+    dailyPdfTableHeader($pdf, [[24,'Waktu','Time'],[25,'Jenis','Type'],[91,'Keterangan','Description'],[50,'Jumlah','Amount']]);
     
     // Data
     $pdf->SetFont('helvetica', '', 7);
@@ -415,10 +436,11 @@ if (empty($kas_transactions)) {
             $keterangan .= ' (' . $k['anggota_nama'] . ')';
         }
         
-        $pdf->Cell(20, 6, $waktu, 1, 0, 'C');
-        $pdf->Cell(20, 6, ucfirst($k['jenis']), 1, 0, 'C');
-        $pdf->Cell(80, 6, substr($keterangan, 0, 40), 1, 0, 'L');
-        $pdf->Cell(35, 6, $jumlah, 1, 1, 'R');
+        $pdf->SetDrawColor(8,66,41);
+        $pdf->Cell(24, 6, $waktu, 1, 0, 'C');
+        $pdf->Cell(25, 6, ucfirst($k['jenis']), 1, 0, 'C');
+        $pdf->Cell(91, 6, substr($keterangan, 0, 55), 1, 0, 'L');
+        $pdf->Cell(50, 6, $jumlah, 1, 1, 'R');
     }
 }
 
