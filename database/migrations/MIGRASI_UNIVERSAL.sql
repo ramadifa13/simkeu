@@ -1014,3 +1014,66 @@ CREATE TABLE IF NOT EXISTS `kas_reset_harian_log` (
 ALTER TABLE `kas_reset_harian_log`
   ADD COLUMN IF NOT EXISTS `backup_referensi` VARCHAR(500) NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS `catatan` VARCHAR(500) NOT NULL DEFAULT '';
+
+-- Journal draft snapshots are editable/versioned until the teller submits the permanent cutoff.
+CREATE TABLE IF NOT EXISTS `teller_jurnal_harian` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `tanggal` DATE NOT NULL,
+  `teller_id` INT NOT NULL,
+  `status` ENUM('draft','terkunci','diterima') NOT NULL DEFAULT 'draft',
+  `versi` INT NOT NULL DEFAULT 0,
+  `shift` VARCHAR(80) NOT NULL DEFAULT '08.00 - 16.00 WIB',
+  `lpm` VARCHAR(30) NOT NULL DEFAULT 'Minggu ke-1',
+  `total_debit` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_kredit` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `saldo_awal` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `source_signature` CHAR(64) NOT NULL DEFAULT '',
+  `ringkasan_json` MEDIUMTEXT NOT NULL,
+  `dibuat_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `diperbarui_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `terkunci_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_teller_jurnal_tanggal` (`tanggal`),
+  KEY `idx_teller_jurnal_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `teller_jurnal_harian_detail` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `jurnal_id` BIGINT NOT NULL,
+  `versi` INT NOT NULL,
+  `urutan` INT NOT NULL,
+  `no_jurnal` VARCHAR(30) NOT NULL,
+  `waktu` TIME NULL,
+  `keterangan` VARCHAR(500) NOT NULL,
+  `akun` VARCHAR(120) NOT NULL,
+  `debit` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `kredit` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `metode` VARCHAR(50) NOT NULL DEFAULT '-',
+  `sumber_key` VARCHAR(120) NOT NULL DEFAULT '',
+  `is_koreksi` TINYINT(1) NOT NULL DEFAULT 0,
+  `diperbarui_oleh` INT NULL,
+  `dibuat_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `diperbarui_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_jurnal_detail_versi` (`jurnal_id`,`versi`,`urutan`),
+  KEY `idx_jurnal_detail_source` (`sumber_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `teller_jurnal_harian_audit` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `jurnal_id` BIGINT NOT NULL,
+  `detail_id` BIGINT NULL,
+  `versi` INT NOT NULL,
+  `aksi` VARCHAR(30) NOT NULL,
+  `sebelum_json` MEDIUMTEXT NULL,
+  `sesudah_json` MEDIUMTEXT NULL,
+  `catatan` VARCHAR(500) NOT NULL,
+  `user_id` INT NOT NULL,
+  `dibuat_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_jurnal_audit_jurnal` (`jurnal_id`,`dibuat_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `teller_cutoff_harian`
+  ADD COLUMN IF NOT EXISTS `jurnal_id` BIGINT NULL AFTER `catatan`,
+  ADD COLUMN IF NOT EXISTS `jurnal_versi` INT NULL AFTER `jurnal_id`;

@@ -56,7 +56,7 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Closing Angsuran', 'icon' => 'ti ti-calendar-off', 'href' => 'closing_angsuran.php', 'pages' => ['closing_angsuran.php']],
                 ],
             ],
-            ['title' => 'Cut Off', 'icon' => 'ti ti-cash-register', 'href' => 'cutoff_harian.php', 'pages' => ['cutoff_harian.php']],
+            ['title' => 'Cut Off', 'icon' => 'ti ti-cash-register', 'href' => 'jurnal_harian.php', 'pages' => ['jurnal_harian.php', 'cutoff_harian.php']],
             [
                 'title' => 'Akun', 'icon' => 'ti ti-user-cog',
                 'pages' => ['profil.php', 'ubah_password.php'],

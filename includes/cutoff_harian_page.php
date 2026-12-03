@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/cutoff_harian_helper.php';
+require_once __DIR__ . '/jurnal_harian_helper.php';
 
 if (!isLoggedIn() || !isTeller()) {
     http_response_code(403);
@@ -21,6 +22,8 @@ if (!cutoffHarianSchemaAda($db)) {
     $errorCutoff = 'Skema Cut Off Harian belum tersedia atau belum lengkap. Jalankan database/migrations/MIGRASI_UNIVERSAL.sql terlebih dahulu.';
 } elseif (!cutoffHarianSaldoAwalSchemaAda($db)) {
     $errorCutoff = 'Skema saldo awal kas belum tersedia. Admin perlu menjalankan database/migrations/MIGRASI_UNIVERSAL.sql terlebih dahulu.';
+} elseif (!jurnalHarianSchemaAda($db)) {
+    $errorCutoff = 'Skema Jurnal Harian belum tersedia. Admin perlu menjalankan migrasi Jurnal Harian terbaru.';
 }
 
 $existing = null;
@@ -35,6 +38,7 @@ if ($errorCutoff === '') {
 }
 
 $saldoAwalSebelumnya = $errorCutoff === '' ? cutoffHarianSaldoAwal($db,$tanggal) : null;
+$jurnal = $errorCutoff === '' ? jurnalHarianAmbil($db,$tanggal) : null;
 $ringkasan = $errorCutoff === '' ? cutoffHarianRingkasan($db,$tanggal) : ['items'=>[],'total_masuk'=>0,'total_keluar'=>0,'transfer_non_tunai'=>0,'saldo_kas_bersih'=>0];
 $shiftForm = trim((string)($nilaiForm['shift'] ?? ($existing['shift'] ?? '08.00 - 16.00 WIB')));
 $lpmForm = (string)($nilaiForm['lpm'] ?? ($existing['lpm'] ?? $defaultLpm));
@@ -43,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
     try {
         layananValidasiToken();
         if ($existing && $existing['status'] !== 'ditolak') throw new Exception('Cut Off hari ini sudah dikirim. Hubungi Admin bila perlu koreksi.');
-        $checks = ['angsuran','transfer','lpm','uang'];
+        $checks = ['jurnal','angsuran','transfer','lpm','uang'];
         $checked = $_POST['checklist'] ?? [];
         if (!is_array($checked) || array_diff($checks, array_map('strval',$checked))) {
             throw new Exception('Centang seluruh checklist sebelum menutup kas.');
@@ -55,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
         if ($saldoAwalSebelumnya === null) {
             throw new Exception('Saldo awal belum tersedia atau Cut Off hari sebelumnya belum disetujui. Hubungi Admin.');
         }
+        if (!$jurnal || $jurnal['status']!=='draft') throw new Exception('Buat atau periksa Jurnal Harian draf terlebih dahulu. Jurnal yang terkunci tidak bisa dikirim ulang.');
         $saldoAwal = $saldoAwalSebelumnya;
         $jumlahLembar = [];
         $uangFisik = 0.0;
@@ -73,6 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
         $uangFisik += (float)$rawKoin;
 
         $saldoSeharusnya = $saldoAwal + (float)$ringkasan['saldo_kas_bersih'];
+        $journalCheck=jurnalHarianVerifikasi($db,$jurnal,$saldoSeharusnya);
+        if(!$journalCheck['valid'])throw new Exception(implode(' ',$journalCheck['errors']));
         $selisih = round($uangFisik - $saldoSeharusnya,2);
         if (abs($selisih) > 0.009) throw new Exception('Kas belum balance. Selisih ' . formatRupiah(abs($selisih)) . ' (' . ($selisih > 0 ? 'lebih' : 'kurang') . '). Hitung ulang sebelum mengirim.');
         $catatan = trim((string)($_POST['catatan'] ?? ''));
@@ -84,6 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
         $snapshot['saldo_awal'] = $saldoAwal;
         $snapshot['saldo_seharusnya'] = $saldoSeharusnya;
         $snapshot['saldo_fisik'] = $uangFisik;
+        $snapshot['jurnal_id'] = (int)$jurnal['id'];
+        $snapshot['jurnal_versi'] = (int)$jurnal['versi'];
         $snapshot['nama_teller'] = (string)($_SESSION['nama_lengkap'] ?? 'Teller');
         $db->beginTransaction();
         $db->query('SELECT id FROM koperasi WHERE id=1 FOR UPDATE')->fetchColumn();
@@ -92,6 +101,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
             throw new Exception('Saldo awal berubah atau belum disetujui. Muat ulang halaman Cut Off sebelum mengirim.');
         }
         $saldoAwal = $saldoAwalTerkunci;
+        $journalLock=$db->prepare("SELECT status,versi FROM teller_jurnal_harian WHERE id=? FOR UPDATE");
+        $journalLock->execute([(int)$jurnal['id']]);$journalState=$journalLock->fetch(PDO::FETCH_ASSOC);
+        if(!$journalState||$journalState['status']!=='draft'||(int)$journalState['versi']!==(int)$jurnal['versi'])throw new Exception('Jurnal berubah atau dikunci. Muat ulang sebelum mengirim Cut Off.');
+        $journalCheck=jurnalHarianVerifikasi($db,$jurnal,$saldoSeharusnya);
+        if(!$journalCheck['valid'])throw new Exception(implode(' ',$journalCheck['errors']));
         $cek = $db->prepare('SELECT id,status FROM teller_cutoff_harian WHERE tanggal=? FOR UPDATE');
         $cek->execute([$tanggal]);
         $lockedCutoff = $cek->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -105,16 +119,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
             $catatan !== '' ? $catatan : null,
         ];
         if ($lockedCutoff) {
-            $save = $db->prepare("UPDATE teller_cutoff_harian SET teller_id=?,shift=?,lpm=?,status='terkirim',saldo_awal=?,total_masuk=?,total_keluar=?,transfer_non_tunai=?,saldo_seharusnya=?,saldo_fisik=?,selisih=?,ringkasan_json=?,rincian_uang_json=?,checklist_json=?,catatan=?,alasan_penolakan=NULL,diterima_oleh=NULL,diterima_at=NULL,dikirim_at=NOW() WHERE id=? AND status='ditolak'");
+            $save = $db->prepare("UPDATE teller_cutoff_harian SET teller_id=?,shift=?,lpm=?,status='terkirim',saldo_awal=?,total_masuk=?,total_keluar=?,transfer_non_tunai=?,saldo_seharusnya=?,saldo_fisik=?,selisih=?,ringkasan_json=?,rincian_uang_json=?,checklist_json=?,catatan=?,jurnal_id=?,jurnal_versi=?,alasan_penolakan=NULL,diterima_oleh=NULL,diterima_at=NULL,dikirim_at=NOW() WHERE id=? AND status='ditolak'");
             $updateParams = array_slice($params,1);
+            $updateParams[]=(int)$jurnal['id'];$updateParams[]=(int)$jurnal['versi'];
             $updateParams[] = (int)$lockedCutoff['id'];
             $save->execute($updateParams);
         } else {
             $save = $db->prepare("INSERT INTO teller_cutoff_harian
-                (tanggal,teller_id,shift,lpm,status,saldo_awal,total_masuk,total_keluar,transfer_non_tunai,saldo_seharusnya,saldo_fisik,selisih,ringkasan_json,rincian_uang_json,checklist_json,catatan,dikirim_at)
-                VALUES (?,?,?,?,'terkirim',?,?,?,?,?,?,?,?,?,?,?,NOW())");
-            $save->execute($params);
+                (tanggal,teller_id,shift,lpm,status,saldo_awal,total_masuk,total_keluar,transfer_non_tunai,saldo_seharusnya,saldo_fisik,selisih,ringkasan_json,rincian_uang_json,checklist_json,catatan,jurnal_id,jurnal_versi,dikirim_at)
+                VALUES (?,?,?,?,'terkirim',?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())");
+            $insertParams=$params;$insertParams[]=(int)$jurnal['id'];$insertParams[]=(int)$jurnal['versi'];
+            $save->execute($insertParams);
         }
+        $lockJournal=$db->prepare("UPDATE teller_jurnal_harian SET status='terkunci',terkunci_at=NOW(),diperbarui_at=NOW() WHERE id=? AND status='draft' AND versi=?");
+        $lockJournal->execute([(int)$jurnal['id'],(int)$jurnal['versi']]);
+        if(!$lockJournal->rowCount())throw new Exception('Jurnal gagal dikunci. Cut Off dibatalkan.');
         $db->commit();
         $_SESSION['success'] = 'Cut Off Harian berhasil disimpan dan dikirim untuk diperiksa Admin.';
         header('Location: cutoff_harian.php');
@@ -197,6 +216,21 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
         <?php if ($existing && $existing['status']==='ditolak' && trim((string)($existing['alasan_penolakan']??''))!==''): ?><div class="alert alert-danger"><strong>Cut Off ditolak. Perbaiki data lalu kirim ulang.</strong><br><?= nl2br(htmlspecialchars((string)$existing['alasan_penolakan'],ENT_QUOTES,'UTF-8')) ?></div><?php endif; ?>
 
         <?php if (!$existing || $existing['status']==='ditolak'): ?>
+        <section class="cutoff-section">
+            <h2>Jurnal Harian sebelum Cut Off Permanen</h2>
+            <?php if (!$jurnal): ?>
+                <p>Jurnal Harian belum dibuat. Buat dan periksa jurnal terlebih dahulu.</p>
+                <a class="btn btn-outline-success" href="jurnal_harian.php">Buka Jurnal Harian</a>
+            <?php else: ?>
+                <?php $jurnalTotal=jurnalHarianHitung($db,(int)$jurnal['id'],(int)$jurnal['versi']); $journalCheck=jurnalHarianVerifikasi($db,$jurnal,($saldoAwalSebelumnya??0)+(float)$ringkasan['saldo_kas_bersih']); ?>
+                <p>Versi <?= (int)$jurnal['versi'] ?> · Status: <?= $jurnal['status']==='draft'?'Draf, dapat direvisi':htmlspecialchars((string)$jurnal['status'],ENT_QUOTES,'UTF-8') ?> · Debet <?= formatRupiah((float)$jurnalTotal['debit']) ?> = Kredit <?= formatRupiah((float)$jurnalTotal['kredit']) ?>.</p>
+                <div class="d-flex gap-2 flex-wrap"><a class="btn btn-outline-success" href="jurnal_harian.php">Periksa / Revisi Jurnal</a><a class="btn btn-outline-secondary" target="_blank" href="cetak_jurnal_harian.php?tanggal=<?= rawurlencode($tanggal) ?>">Cetak Jurnal PDF</a></div>
+                <?php if (!$journalCheck['valid']): ?><div class="alert alert-warning mt-3 mb-0"><?= htmlspecialchars(implode(' ',$journalCheck['errors']),ENT_QUOTES,'UTF-8') ?></div><?php endif; ?>
+            <?php endif; ?>
+        </section>
+        <?php endif; ?>
+
+        <?php if (!$existing || $existing['status']==='ditolak'): ?>
         <form method="post" id="cutoffForm" novalidate>
             <?= layananToken() ?>
             <input type="hidden" name="simpan_cutoff" value="1">
@@ -255,6 +289,7 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
             <section class="cutoff-section">
                 <h2>4. Checklist Sebelum Tutup</h2>
                 <div class="cutoff-checklist">
+                    <label><input type="checkbox" name="checklist[]" value="jurnal" <?= in_array('jurnal',$checksForm,true)?'checked':'' ?> <?= !$jurnal||$jurnal['status']!=='draft'?'disabled':'' ?>> Saya sudah memeriksa Jurnal Harian versi <?= (int)($jurnal['versi']??0) ?> dan hasilnya sesuai</label>
                     <label><input type="checkbox" name="checklist[]" value="angsuran" <?= in_array('angsuran',$checksForm,true)?'checked':'' ?>> Semua angsuran sudah diinput ke Sistem Cek Nasabah</label>
                     <label><input type="checkbox" name="checklist[]" value="transfer" <?= in_array('transfer',$checksForm,true)?'checked':'' ?>> Semua bukti transfer sudah diverifikasi dan diarsip</label>
                     <label><input type="checkbox" name="checklist[]" value="lpm" <?= in_array('lpm',$checksForm,true)?'checked':'' ?>> LPM hari ini sudah ditandatangani anggota</label>
@@ -265,7 +300,7 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
             </section>
 
             <div class="cutoff-submit-wrap">
-                <button type="submit" class="btn cutoff-submit" id="btnKirimCutoff" disabled><i class="ti ti-send me-2"></i>Simpan &amp; Kirim Cut Off</button>
+                <button type="submit" class="btn cutoff-submit" id="btnKirimCutoff" disabled><i class="ti ti-send me-2"></i>Kirim Cut Off Permanen ke Admin</button>
                 <div class="cutoff-signature">Teller: ( <?= htmlspecialchars($tellerNama,ENT_QUOTES,'UTF-8') ?> )</div>
                 <small>Cut Off <?= htmlspecialchars(cutoffHarianNamaTanggal($tanggal),ENT_QUOTES,'UTF-8') ?> · Jika selisih bukan Rp 0, kas tidak dapat ditutup.</small>
             </div>

@@ -2,10 +2,11 @@
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/cutoff_harian_helper.php';
+require_once __DIR__ . '/../includes/jurnal_harian_helper.php';
 
 if (!isLoggedIn() || !isAdmin()) {
     http_response_code(403);
-    exit('Halaman ini khusus Admin/Bendahara.');
+    exit('Halaman ini khusus Admin.');
 }
 if (!cutoffHarianSchemaAda($db) || !cutoffHarianSaldoAwalSchemaAda($db)) {
     $_SESSION['error'] = 'Skema Cut Off Harian dan saldo awal kas belum tersedia. Jalankan MIGRASI_UNIVERSAL.sql terlebih dahulu.';
@@ -20,18 +21,33 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD']==='POST' && (isset($_POST['terima
             $reason=trim((string)($_POST['alasan_penolakan']??''));
             if (mb_strlen($reason)<5) throw new Exception('Alasan penolakan wajib diisi minimal 5 karakter.');
             if (mb_strlen($reason)>2000) throw new Exception('Alasan penolakan maksimal 2.000 karakter.');
+            $db->beginTransaction();
+            $q=$db->prepare("SELECT jurnal_id,jurnal_versi FROM teller_cutoff_harian WHERE id=? AND status='terkirim' FOR UPDATE");
+            $q->execute([$id]);$candidate=$q->fetch(PDO::FETCH_ASSOC);
+            if (!$candidate) throw new Exception('Cut Off tidak ditemukan atau sudah diproses.');
             $q=$db->prepare("UPDATE teller_cutoff_harian SET status='ditolak',diterima_oleh=?,diterima_at=NOW(),alasan_penolakan=? WHERE id=? AND status='terkirim'");
             $q->execute([(int)$_SESSION['user_id'],$reason,$id]);
             if (!$q->rowCount()) throw new Exception('Cut Off tidak ditemukan atau sudah diproses.');
+            if (!empty($candidate['jurnal_id'])) {
+                $unlock=$db->prepare("UPDATE teller_jurnal_harian SET status='draft',terkunci_at=NULL,diperbarui_at=NOW() WHERE id=? AND versi=? AND status='terkunci'");
+                $unlock->execute([(int)$candidate['jurnal_id'],(int)$candidate['jurnal_versi']]);
+                if (!$unlock->rowCount()) throw new Exception('Cut Off ditolak, tetapi jurnal terkait gagal dibuka untuk revisi.');
+            }
+            $db->commit();
             $_SESSION['success']='Cut Off ditolak. Alasan sudah disimpan untuk ditindaklanjuti Teller.';
         } else {
             $db->beginTransaction();
             $db->query('SELECT id FROM koperasi WHERE id=1 FOR UPDATE')->fetchColumn();
-            $q=$db->prepare("SELECT id,tanggal,selisih FROM teller_cutoff_harian WHERE id=? AND status='terkirim' FOR UPDATE");
+            $q=$db->prepare("SELECT id,tanggal,selisih,jurnal_id,jurnal_versi FROM teller_cutoff_harian WHERE id=? AND status='terkirim' FOR UPDATE");
             $q->execute([$id]);
             $candidate=$q->fetch(PDO::FETCH_ASSOC);
             if (!$candidate) throw new Exception('Cut Off tidak ditemukan atau sudah diproses.');
             if (abs((float)$candidate['selisih'])>0.009) throw new Exception('Cut Off masih memiliki selisih; tidak dapat disetujui.');
+            if (empty($candidate['jurnal_id'])) throw new Exception('Cut Off ini belum memiliki Jurnal Harian yang terhubung.');
+            $journal=$db->prepare("SELECT status,versi FROM teller_jurnal_harian WHERE id=? FOR UPDATE");
+            $journal->execute([(int)$candidate['jurnal_id']]);
+            $journalState=$journal->fetch(PDO::FETCH_ASSOC);
+            if (!$journalState || $journalState['status']!=='terkunci' || (int)$journalState['versi']!==(int)$candidate['jurnal_versi']) throw new Exception('Jurnal terkunci atau versinya tidak sesuai dengan Cut Off.');
             $tanggalAwal=cutoffHarianTanggalSaldoAwal($db,(string)$candidate['tanggal']);
             if ($tanggalAwal===null) throw new Exception('Saldo awal kas belum ditetapkan Admin untuk periode ini.');
             $pending=$db->prepare("SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal>=? AND tanggal<? AND status<>'diterima'");
@@ -40,6 +56,9 @@ if ($schemaReady && $_SERVER['REQUEST_METHOD']==='POST' && (isset($_POST['terima
             $q=$db->prepare("UPDATE teller_cutoff_harian SET status='diterima',diterima_oleh=?,diterima_at=NOW(),alasan_penolakan=NULL WHERE id=? AND status='terkirim'");
             $q->execute([(int)$_SESSION['user_id'],$id]);
             if (!$q->rowCount()) throw new Exception('Cut Off tidak ditemukan atau sudah diproses.');
+            $approveJournal=$db->prepare("UPDATE teller_jurnal_harian SET status='diterima',diperbarui_at=NOW() WHERE id=? AND versi=? AND status='terkunci'");
+            $approveJournal->execute([(int)$candidate['jurnal_id'],(int)$candidate['jurnal_versi']]);
+            if (!$approveJournal->rowCount()) throw new Exception('Cut Off diproses, tetapi status jurnal gagal diperbarui.');
             $db->commit();
             $_SESSION['success']='Cut Off Harian disetujui dan diterima.';
         }
@@ -71,7 +90,7 @@ $page_title='Cut Off Harian';$pageTitle='Cut Off Harian';$pageSubtitle='Penerima
         <button type="button" disabled title="Cut Off Mingguan belum diaktifkan"><i class="ti ti-calendar-week"></i> Mingguan <small>Segera</small></button>
         <button type="button" disabled title="Cut Off Bulanan belum diaktifkan"><i class="ti ti-calendar-month"></i> Bulanan <small>Segera</small></button>
     </nav>
-    <section class="cutoff-hero"><div><div class="cutoff-kicker">ADMIN · BENDAHARA</div><h1>Cut Off Harian Teller</h1><p>Periksa ringkasan transaksi, kas fisik, dan selisih sebelum konfirmasi.</p></div><span class="cutoff-hero-icon"><i class="ti ti-report-money"></i></span></section>
+    <section class="cutoff-hero"><div><div class="cutoff-kicker">ADMIN</div><h1>Cut Off Harian Teller</h1><p>Periksa ringkasan transaksi, kas fisik, dan selisih sebelum konfirmasi.</p></div><span class="cutoff-hero-icon"><i class="ti ti-report-money"></i></span></section>
     <section class="cutoff-admin-stats" aria-label="Ringkasan cut off">
         <article class="cutoff-admin-stat"><span class="cutoff-admin-stat-icon is-pending"><i class="ti ti-clock"></i></span><div><small>Menunggu diperiksa</small><strong><?= $jumlahMenunggu ?></strong></div></article>
         <article class="cutoff-admin-stat"><span class="cutoff-admin-stat-icon is-accepted"><i class="ti ti-circle-check"></i></span><div><small>Sudah diterima</small><strong><?= $jumlahDiterima ?></strong></div></article>
@@ -170,7 +189,7 @@ $page_title='Cut Off Harian';$pageTitle='Cut Off Harian';$pageSubtitle='Penerima
     var d;try{d=JSON.parse(button.dataset.detail||'{}')}catch(e){return;}
     setText(document.getElementById('cutoffDetailTitle'),'Rincian Cut Off · '+(d.tanggal||''));
     setText(document.getElementById('cutoffDetailSubtitle'),(d.teller||'Teller')+' · '+(d.shift||''));
-    var state=d.status==='diterima'?'Diterima':(d.status==='ditolak'?'Ditolak':'Menunggu Bendahara');
+    var state=d.status==='diterima'?'Diterima':(d.status==='ditolak'?'Ditolak':'Menunggu Admin');
     var statusEl=document.getElementById('cutoffDetailStatus');statusEl.className='cutoff-history-status '+(d.status==='diterima'?'is-approved':(d.status==='ditolak'?'is-rejected':'is-pending'));setText(statusEl,state);
     setText(document.getElementById('cutoffDetailReview'),d.reviewer?((d.status==='ditolak'?'Diproses oleh ':'Disetujui oleh ')+d.reviewer+(d.reviewedAt?' · '+d.reviewedAt:'')):'');
     setText(document.getElementById('cutoffDetailTotalIn'),money(d.totalMasuk));setText(document.getElementById('cutoffDetailTotalOut'),money(d.totalKeluar));setText(document.getElementById('cutoffDetailSystem'),money(d.saldoSistem));setText(document.getElementById('cutoffDetailPhysical'),money(d.saldoFisik));
