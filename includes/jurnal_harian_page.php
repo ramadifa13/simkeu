@@ -7,6 +7,12 @@ if(!isLoggedIn()||!isTeller()){http_response_code(403);exit('Halaman ini khusus 
 $tanggalInput=(string)($_GET['tanggal']??date('Y-m-d'));
 $tanggalParsed=DateTimeImmutable::createFromFormat('!Y-m-d',$tanggalInput);
 $tanggal=($tanggalParsed&&$tanggalParsed->format('Y-m-d')===$tanggalInput)?$tanggalInput:date('Y-m-d');
+$riwayatDari=trim((string)($_GET['riwayat_dari']??''));$riwayatSampai=trim((string)($_GET['riwayat_sampai']??''));$riwayatStatus=trim((string)($_GET['riwayat_status']??''));
+$validDate=static function(string $value):bool{if($value==='')return true;$d=DateTimeImmutable::createFromFormat('!Y-m-d',$value);return $d!==false&&$d->format('Y-m-d')===$value;};
+$historyFilterError='';
+if(!$validDate($riwayatDari)||!$validDate($riwayatSampai)){$riwayatDari='';$riwayatSampai='';$historyFilterError='Rentang tanggal riwayat tidak valid.';}
+elseif($riwayatDari!==''&&$riwayatSampai!==''&&$riwayatDari>$riwayatSampai){$historyFilterError='Tanggal dari tidak boleh melewati tanggal sampai.';}
+if(!in_array($riwayatStatus,['','draft','terkunci','diterima'],true))$riwayatStatus='';
 $error=($tanggal!==$tanggalInput)?'Tanggal jurnal tidak valid.':'';$success='';$journal=null;$cutoffStatus=null;$journalHistory=[];$schemaReady=jurnalHarianSchemaAda($db)&&cutoffHarianSaldoAwalSchemaAda($db);
 $shift='08.00 - 16.00 WIB';$lpm='Minggu ke-'.min(5,(int)ceil((int)date('j')/7));
 $lpmOptions=['Minggu ke-1','Minggu ke-2','Minggu ke-3','Minggu ke-4','Minggu ke-5'];
@@ -15,8 +21,11 @@ if(!$schemaReady)$error='Skema Jurnal Harian belum tersedia. Admin perlu menjala
 if($schemaReady){
     $journal=jurnalHarianAmbil($db,$tanggal);
     $q=$db->prepare('SELECT status FROM teller_cutoff_harian WHERE tanggal=?');$q->execute([$tanggal]);$cutoffStatus=$q->fetchColumn();
-    $historyQuery=$db->prepare('SELECT j.tanggal,j.status,j.versi,j.diperbarui_at,c.status AS cutoff_status FROM teller_jurnal_harian j LEFT JOIN teller_cutoff_harian c ON c.tanggal=j.tanggal WHERE j.teller_id=? ORDER BY j.tanggal DESC LIMIT 30');
-    $historyQuery->execute([(int)$_SESSION['user_id']]);$journalHistory=$historyQuery->fetchAll(PDO::FETCH_ASSOC);
+    $historySql='SELECT j.tanggal,j.status,j.versi,j.diperbarui_at,c.status AS cutoff_status FROM teller_jurnal_harian j LEFT JOIN teller_cutoff_harian c ON c.tanggal=j.tanggal WHERE j.teller_id=?';$historyParams=[(int)$_SESSION['user_id']];
+    if($riwayatDari!==''){$historySql.=' AND j.tanggal>=?';$historyParams[]=$riwayatDari;}
+    if($riwayatSampai!==''){$historySql.=' AND j.tanggal<=?';$historyParams[]=$riwayatSampai;}
+    if($riwayatStatus!==''){$historySql.=' AND j.status=?';$historyParams[]=$riwayatStatus;}
+    $historySql.=' ORDER BY j.tanggal DESC LIMIT 100';$historyQuery=$db->prepare($historySql);$historyQuery->execute($historyParams);$journalHistory=$historyQuery->fetchAll(PDO::FETCH_ASSOC);
     if($journal){$shift=(string)$journal['shift'];$lpm=(string)$journal['lpm'];}
 }
 
@@ -132,9 +141,16 @@ $page_title='Jurnal Harian';$pageTitle='Jurnal Harian';$pageSubtitle='Periksa da
         </div>
     </section>
     <?php endif; ?>
-    <?php if($journalHistory): ?>
     <section class="card mt-3 jh-history-card"><div class="card-body">
         <h2 class="h5">Riwayat Jurnal Harian</h2>
+        <?php if($historyFilterError!==''): ?><div class="alert alert-warning py-2"><?= htmlspecialchars($historyFilterError,ENT_QUOTES,'UTF-8') ?></div><?php endif; ?>
+        <form method="get" class="row g-2 align-items-end mb-3">
+            <input type="hidden" name="tanggal" value="<?= htmlspecialchars($tanggal,ENT_QUOTES,'UTF-8') ?>">
+            <div class="col-sm-3"><label class="form-label" for="riwayatDari">Dari tanggal</label><input class="form-control" type="date" id="riwayatDari" name="riwayat_dari" value="<?= htmlspecialchars($riwayatDari,ENT_QUOTES,'UTF-8') ?>"></div>
+            <div class="col-sm-3"><label class="form-label" for="riwayatSampai">Sampai tanggal</label><input class="form-control" type="date" id="riwayatSampai" name="riwayat_sampai" value="<?= htmlspecialchars($riwayatSampai,ENT_QUOTES,'UTF-8') ?>"></div>
+            <div class="col-sm-3"><label class="form-label" for="riwayatStatus">Status jurnal</label><select class="form-select" id="riwayatStatus" name="riwayat_status"><option value="">Semua status</option><option value="draft" <?= $riwayatStatus==='draft'?'selected':'' ?>>Draf</option><option value="terkunci" <?= $riwayatStatus==='terkunci'?'selected':'' ?>>Terkunci</option><option value="diterima" <?= $riwayatStatus==='diterima'?'selected':'' ?>>Disetujui Admin</option></select></div>
+            <div class="col-sm-3 d-flex gap-2"><button class="btn btn-success" type="submit">Filter</button><a class="btn btn-outline-secondary" href="jurnal_harian.php">Reset</a></div>
+        </form>
         <div class="table-responsive"><table class="table table-sm align-middle mb-0">
             <thead><tr><th>Tanggal</th><th>Status jurnal</th><th>Status Cut Off</th><th>Versi</th><th></th></tr></thead>
             <tbody><?php foreach($journalHistory as $history): ?>
@@ -145,10 +161,9 @@ $page_title='Jurnal Harian';$pageTitle='Jurnal Harian';$pageSubtitle='Periksa da
                     <td><?= (int)$history['versi'] ?></td>
                     <td><a class="btn btn-sm btn-outline-success" href="jurnal_harian.php?tanggal=<?= rawurlencode((string)$history['tanggal']) ?>">Lihat jurnal</a></td>
                 </tr>
-            <?php endforeach; ?></tbody>
+            <?php endforeach; ?><?php if(!$journalHistory): ?><tr><td colspan="5" class="text-center text-secondary py-3">Tidak ada jurnal pada filter ini.</td></tr><?php endif; ?></tbody>
         </table></div>
     </div></section>
-    <?php endif; ?>
 </main>
 <?php include __DIR__.'/layout/shell_end.php'; ?>
 </body></html>

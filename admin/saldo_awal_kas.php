@@ -52,6 +52,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
                 $liveOpening = $db->prepare('SELECT COUNT(*) FROM kas_saldo_awal WHERE tanggal_efektif>=?');
                 $liveOpening->execute([$tanggalOperasional]);
                 if ((int)$liveOpening->fetchColumn() > 0) throw new RuntimeException('Saldo awal operasional tanggal 7 Desember atau sesudahnya sudah tersedia. Reset uji dibatalkan agar saldo operasional tidak berubah.');
+                $approvedHistory = $db->prepare("SELECT (SELECT COUNT(*) FROM teller_jurnal_harian WHERE tanggal<? AND status='diterima') + (SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal<? AND status='diterima')");
+                $approvedHistory->execute([$tanggalOperasional,$tanggalOperasional]);
+                if ((int)$approvedHistory->fetchColumn() > 0) throw new RuntimeException('Ada jurnal/Cut Off yang sudah disetujui Admin. Arsip tersebut permanen dan tidak dapat dihapus oleh reset uji.');
             }
             if ((string)($_POST['uang_fisik_tersedia'] ?? '') !== '1') throw new RuntimeException('Konfirmasi bahwa uang kas fisik Rp1.000.000 tersedia pada tanggal mulai.');
             $futureCutoff = $db->prepare('SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal>=?');
