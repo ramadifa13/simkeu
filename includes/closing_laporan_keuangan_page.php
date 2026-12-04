@@ -7,15 +7,14 @@ if (!isLoggedIn() || !isAdmin()) {
 }
 
 $fields = [
-    'kas_minggu_1' => 'Kas Tunai Minggu 1', 'kas_minggu_2' => 'Kas Tunai Minggu 2',
-    'kas_minggu_3' => 'Kas Tunai Minggu 3', 'kas_minggu_4' => 'Kas Tunai Minggu 4',
-    'bank_bri' => 'Bank - BRI', 'piutang_agt' => 'Piutang Anggota (Pinjaman Beredar) AGT',
-    'piutang_agtj' => 'Piutang Anggota (Pinjaman Beredar) AGTJ', 'bunga' => 'Bunga',
-    'inventaris' => 'Inventaris Kantor', 'simpanan_pokok' => 'Simpanan Pokok',
-    'simpanan_sukarela' => 'Simpanan Sukarela', 'simpanan_anggota' => 'Simpanan Anggota',
-    'hutang_usaha' => 'Hutang Usaha', 'shu_belum_dibagi' => 'SHU Belum Dibagi',
-    'cadangan_dana' => 'Cadangan Dana', 'biaya_gaji' => 'Biaya Gaji',
-    'biaya_administrasi' => 'Biaya Administrasi', 'biaya_perlengkapan' => 'Biaya Perlengkapan Kantor',
+    'kas_minggu_1' => 'Kas Minggu 1', 'kas_minggu_2' => 'Kas Minggu 2',
+    'kas_minggu_3' => 'Kas Minggu 3', 'kas_minggu_4' => 'Kas Minggu 4', 'kas_minggu_5' => 'Kas Minggu 5',
+    'transfer' => 'Transfer (total selama bulan)', 'piutang_agt' => 'Piutang Anggota (Pinjaman Beredar) AGT',
+    'piutang_agtj' => 'Piutang Anggota (Pinjaman Beredar) AGTJ', 'bunga_agt' => 'Piutang Bunga AGT (belum dibayar)',
+    'bunga_agtj' => 'Piutang Bunga AGTJ (belum dibayar)', 'inventaris' => 'Inventaris Kantor',
+    'hutang_usaha' => 'Hutang Usaha (input manual)', 'shu_belum_dibagi' => 'SHU belum dibagi (AGT lunas)',
+    'cadangan_dana' => 'Cadangan Dana (input manual)', 'biaya_administrasi' => 'Biaya Administrasi (input manual)',
+    'biaya_gaji' => 'Biaya Gaji', 'biaya_perlengkapan' => 'Biaya Perlengkapan Kantor',
     'biaya_sewa' => 'Biaya Sewa', 'biaya_penyusutan' => 'Penyusutan Perlengkapan Kantor',
     'pendapatan_jasa' => 'Pendapatan Jasa Pinjaman',
 ];
@@ -25,17 +24,79 @@ $ratios = [
 ];
 $bulan = (string) ($_GET['bulan'] ?? $_POST['bulan'] ?? date('Y-m'));
 if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulan)) $bulan = date('Y-m');
+$awalBulan = $bulan . '-01';
+$akhirBulan = date('Y-m-t', strtotime($awalBulan));
+$cutoffKasBulanan = null;
+$cutoffKasMingguan = [];
+$cekTabelCutoff = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='teller_closing_bulanan'");
+if ((int)$cekTabelCutoff->fetchColumn() > 0) {
+    $qCutoff = $db->prepare("SELECT c.*,u.nama_lengkap AS nama_teller FROM teller_closing_bulanan c LEFT JOIN users u ON u.id=c.teller_id WHERE c.bulan=? LIMIT 1");
+    $qCutoff->execute([$bulan]);
+    $cutoffKasBulanan = $qCutoff->fetch(PDO::FETCH_ASSOC) ?: null;
+    if ($cutoffKasBulanan && !empty($cutoffKasBulanan['ringkasan_json'])) {
+        $ringkasanCutoff = json_decode((string)$cutoffKasBulanan['ringkasan_json'], true);
+        if (is_array($ringkasanCutoff) && isset($ringkasanCutoff['cutoff_mingguan']) && is_array($ringkasanCutoff['cutoff_mingguan'])) {
+            $cutoffKasMingguan = $ringkasanCutoff['cutoff_mingguan'];
+        }
+    }
+}
+$automatic = array_fill_keys(array_keys($fields), 0.0);
+$automatic['simpanan_per_jenis'] = [];
+if ($cutoffKasBulanan && $cutoffKasBulanan['status'] === 'diterima') {
+    foreach ($cutoffKasMingguan as $index => $week) {
+        $key = 'kas_minggu_' . ((int)$index + 1);
+        if (isset($automatic[$key])) $automatic[$key] = (float)($week['saldo_akhir'] ?? 0);
+    }
+    $automatic['transfer'] = (float)$cutoffKasBulanan['transfer_non_tunai'];
+}
+$qBunga = $db->prepare("SELECT jp.memerlukan_jaminan,COALESCE(SUM(a.bunga),0) AS total_bunga
+    FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id
+    WHERE a.status='lunas' AND a.tanggal_bayar>=? AND a.tanggal_bayar<? GROUP BY jp.memerlukan_jaminan");
+$qBunga->execute([$awalBulan, date('Y-m-d', strtotime($akhirBulan . ' +1 day'))]);
+$bungaDiterima = ['agt'=>0.0,'agtj'=>0.0];
+foreach ($qBunga->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    if (!empty($row['memerlukan_jaminan'])) $bungaDiterima['agtj'] = (float)$row['total_bunga'];
+    else $bungaDiterima['agt'] = (float)$row['total_bunga'];
+}
+$automatic['pendapatan_jasa'] = $bungaDiterima['agt'] + $bungaDiterima['agtj'];
+$qPiutangBunga = $db->prepare("SELECT jp.memerlukan_jaminan,COALESCE(SUM(a.bunga),0) AS total_bunga
+    FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id
+    WHERE a.status<>'lunas' AND a.tanggal_jatuh_tempo<=? GROUP BY jp.memerlukan_jaminan");
+$qPiutangBunga->execute([$akhirBulan]);
+foreach ($qPiutangBunga->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    if (!empty($row['memerlukan_jaminan'])) $automatic['bunga_agtj'] = (float)$row['total_bunga'];
+    else $automatic['bunga_agt'] = (float)$row['total_bunga'];
+}
+$qPiutang = $db->query("SELECT jp.memerlukan_jaminan,COALESCE(SUM(p.sisa_pokok),0) AS total_pokok FROM pinjaman p JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE p.status IN ('aktif','macet','reschedule') GROUP BY jp.memerlukan_jaminan");
+foreach ($qPiutang->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    if (!empty($row['memerlukan_jaminan'])) $automatic['piutang_agtj'] = (float)$row['total_pokok'];
+    else $automatic['piutang_agt'] = (float)$row['total_pokok'];
+}
+$cekShu = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shu_hak_pinjaman'");
+if ((int)$cekShu->fetchColumn() > 0) {
+    $automatic['shu_belum_dibagi'] = (float)$db->query("SELECT COALESCE(SUM(h.jumlah),0) FROM shu_hak_pinjaman h JOIN pinjaman p ON p.id=h.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE h.status_bayar='belum' AND h.kategori_snapshot='anggota' AND h.jenis='pelunasan' AND p.status='lunas' AND jp.memerlukan_jaminan=0")->fetchColumn();
+}
+$qSimpanan = $db->prepare("SELECT js.id,js.nama_jenis,COALESCE(SUM(CASE WHEN t.jenis_transaksi='setoran' THEN t.jumlah WHEN t.jenis_transaksi='penarikan' THEN -t.jumlah ELSE 0 END),0) AS nominal
+    FROM jenis_simpanan js LEFT JOIN transaksi t ON t.jenis_simpanan_id=js.id AND t.tanggal_transaksi>=? AND t.tanggal_transaksi<? AND t.jenis_transaksi IN ('setoran','penarikan') AND COALESCE(t.keterangan,'') NOT LIKE '%DIBATALKAN%'
+    WHERE js.kode_jenis NOT IN ('ANG','BONUS','SHU') GROUP BY js.id,js.nama_jenis ORDER BY js.nama_jenis");
+$qSimpanan->execute([$awalBulan, date('Y-m-d', strtotime($akhirBulan . ' +1 day'))]);
+foreach ($qSimpanan->fetchAll(PDO::FETCH_ASSOC) as $row) $automatic['simpanan_per_jenis'][] = ['id'=>(int)$row['id'],'nama'=>(string)$row['nama_jenis'],'nominal'=>(float)$row['nominal']];
+$zeroKeys = ['biaya_gaji','biaya_perlengkapan','biaya_sewa','biaya_penyusutan'];
+$manualKeys = ['inventaris','hutang_usaha','cadangan_dana','biaya_administrasi'];
 $defaults = array_fill_keys(array_merge(array_keys($fields), array_keys($ratios)), 0.0);
+$defaults['simpanan_per_jenis'] = [];
 $record = null;
 
 $compute = static function (array $data): array {
     $aset = array_sum(array_intersect_key($data, array_flip([
-        'kas_minggu_1','kas_minggu_2','kas_minggu_3','kas_minggu_4','bank_bri',
-        'piutang_agt','piutang_agtj','bunga','inventaris',
+        'kas_minggu_1','kas_minggu_2','kas_minggu_3','kas_minggu_4','kas_minggu_5','transfer',
+        'piutang_agt','piutang_agtj','bunga_agt','bunga_agtj','inventaris',
     ])));
+    $simpananTotal = 0.0;
+    foreach (($data['simpanan_per_jenis'] ?? []) as $simpanan) $simpananTotal += (float)($simpanan['nominal'] ?? 0);
     $liabilitas = array_sum(array_intersect_key($data, array_flip([
-        'simpanan_pokok','simpanan_sukarela','simpanan_anggota','hutang_usaha','shu_belum_dibagi','cadangan_dana',
-    ])));
+        'hutang_usaha','shu_belum_dibagi','cadangan_dana',
+    ]))) + $simpananTotal;
     $biayaOperasional = (float) ($data['biaya_gaji'] ?? 0) + (float) ($data['biaya_administrasi'] ?? 0)
         + (float) ($data['biaya_perlengkapan'] ?? 0) + (float) ($data['biaya_sewa'] ?? 0);
     $biayaNonOperasional = (float) ($data['biaya_penyusutan'] ?? 0);
@@ -61,11 +122,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_closing_keuang
         }
         $data = [];
         foreach ($fields as $key => $label) {
+            if (!in_array($key, $manualKeys, true)) {
+                $data[$key] = in_array($key, $zeroKeys, true) ? 0.0 : (float)($automatic[$key] ?? 0);
+                continue;
+            }
             $raw = trim((string) ($_POST[$key] ?? '0'));
             if ($raw === '') $raw = '0';
             if (!preg_match('/^\d{1,12}(\.\d{1,2})?$/D', $raw)) throw new InvalidArgumentException($label . ' harus berupa nominal positif yang valid.');
             $data[$key] = round((float) $raw, 2);
         }
+        $data['simpanan_per_jenis'] = $automatic['simpanan_per_jenis'];
         foreach ($ratios as $key => $label) {
             $raw = trim((string) ($_POST[$key] ?? '0'));
             if ($raw === '') $raw = '0';
@@ -76,6 +142,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_closing_keuang
         $ttdPengurus = validasiTtdDataUrl((string) ($_POST['ttd_pengurus'] ?? ''), 'Tanda tangan Pengurus');
         $totals = $compute($data);
         $final = isset($_POST['kunci_closing']);
+        if ($final && $cutoffKasBulanan && $cutoffKasBulanan['status'] !== 'diterima') {
+            throw new RuntimeException('Closing final belum dapat dikunci. Admin harus menyetujui Cut Off Bulanan Teller terlebih dahulu.');
+        }
         if ($final && $totals['total_aset'] <= 0.01) {
             throw new RuntimeException('Closing belum dapat dikunci karena total aset masih kosong. Isi saldo sesuai pembukuan terlebih dahulu.');
         }
@@ -105,6 +174,19 @@ $data = $defaults;
 if ($record && !empty($record['data_json'])) {
     $saved = json_decode($record['data_json'], true);
     if (is_array($saved)) $data = array_merge($data, array_intersect_key($saved, $defaults));
+    if (is_array($saved)) {
+        if (!array_key_exists('transfer', $saved) && isset($saved['bank_bri'])) $data['transfer'] = (float)$saved['bank_bri'];
+        if (!array_key_exists('bunga_agt', $saved) && isset($saved['bunga'])) $data['bunga_agt'] = (float)$saved['bunga'];
+        if (empty($saved['simpanan_per_jenis'])) {
+            foreach (['simpanan_pokok'=>'Simpanan Pokok','simpanan_sukarela'=>'Simpanan Sukarela','simpanan_anggota'=>'Simpanan Anggota'] as $oldKey=>$name) {
+                if ((float)($saved[$oldKey]??0)!==0.0) $data['simpanan_per_jenis'][]=['nama'=>$name,'nominal'=>(float)$saved[$oldKey]];
+            }
+        }
+    }
+}
+if (!$record || $record['status'] !== 'terkunci') {
+    foreach ($automatic as $key => $value) $data[$key] = $value;
+    foreach ($zeroKeys as $key) $data[$key] = 0.0;
 }
 $totals = $compute($data);
 $locked = $record && $record['status'] === 'terkunci';
@@ -126,7 +208,14 @@ $page_title = 'Closing Bulanan Keuangan';
         <div class="ui-dash-header-copy"><p class="ui-dash-eyebrow mb-0">Laporan</p><h1 class="ui-dash-title">Closing Bulanan Keuangan</h1><p class="ui-dash-meta mb-0">Template mengikuti Closing bulanan: aset, kewajiban, modal, biaya, laba, dan cek balance.</p></div>
     </header>
     <?php ui_flash(); ?>
-    <div class="alert alert-warning"><strong>Masukkan saldo sesuai pembukuan periode ini.</strong> Sistem menghitung total dan selisih. Pos kas mingguan, BRI, kewajiban, dan biaya tidak ditebak dari saldo kas gabungan.</div>
+    <div class="alert alert-warning"><strong>Kas, transfer, piutang, bunga yang belum dibayar, bunga diterima, SHU, dan simpanan dihitung dari data periode.</strong> Bunga piutang dan pendapatan jasa dipisahkan agar tidak terhitung dua kali. Hutang usaha, cadangan dana, inventaris, dan biaya administrasi diisi Admin. Pos biaya lain sementara Rp 0.</div>
+    <?php if ($cutoffKasBulanan): ?>
+    <section class="card mb-3"><div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h2 class="h5 mb-1">Sumber kas dari Cut Off Bulanan Teller</h2><small class="text-muted">Rekap cut off mingguan yang diajukan Teller untuk periode ini.</small></div><div class="d-flex align-items-center gap-2"><span class="badge text-bg-<?php echo $cutoffKasBulanan['status'] === 'diterima' ? 'success' : ($cutoffKasBulanan['status'] === 'ditolak' ? 'danger' : 'warning'); ?>"><?php echo htmlspecialchars(ucfirst($cutoffKasBulanan['status']), ENT_QUOTES, 'UTF-8'); ?></span><a class="btn btn-sm btn-outline-success" href="cutoff_bulanan.php?bulan=<?php echo rawurlencode($bulan); ?>"><i class="ti ti-eye me-1"></i>Lihat pengajuan Teller</a></div></div>
+        <div class="card-body"><div class="row g-3 mb-3"><div class="col-md-4"><small class="text-muted d-block">Teller</small><strong><?php echo htmlspecialchars($cutoffKasBulanan['nama_teller'] ?? 'Teller', ENT_QUOTES, 'UTF-8'); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Kas awal</small><strong><?php echo formatRupiah($cutoffKasBulanan['saldo_awal']); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Saldo kas akhir</small><strong><?php echo formatRupiah($cutoffKasBulanan['saldo_akhir']); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Kas masuk</small><strong><?php echo formatRupiah($cutoffKasBulanan['total_masuk']); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Transfer non-tunai</small><strong><?php echo formatRupiah($cutoffKasBulanan['transfer_non_tunai']); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Kas keluar</small><strong><?php echo formatRupiah($cutoffKasBulanan['total_keluar']); ?></strong></div></div>
+        <?php if ($cutoffKasMingguan): ?><div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0"><thead><tr><th>Pekan</th><th>Periode</th><th>Status</th><th class="text-end">Kas awal</th><th class="text-end">Masuk</th><th class="text-end">Transfer</th><th class="text-end">Keluar</th><th class="text-end">Kas akhir</th></tr></thead><tbody><?php foreach ($cutoffKasMingguan as $index => $pekan): ?><tr><td><?php echo (int)$index + 1; ?></td><td><?php echo htmlspecialchars(($pekan['periode_mulai'] ?? '-') . ' s.d. ' . ($pekan['periode_selesai'] ?? '-'), ENT_QUOTES, 'UTF-8'); ?></td><td><?php echo htmlspecialchars(ucfirst($pekan['status'] ?? '-'), ENT_QUOTES, 'UTF-8'); ?></td><td class="text-end"><?php echo formatRupiah($pekan['saldo_awal'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['total_masuk'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['transfer_non_tunai'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['total_keluar'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['saldo_akhir'] ?? 0); ?></td></tr><?php endforeach; ?></tbody></table></div><?php else: ?><p class="text-muted mb-0">Rincian cut off mingguan belum tersedia pada arsip pengajuan ini.</p><?php endif; ?></div>
+    </section>
+    <?php if ($cutoffKasBulanan['status'] !== 'diterima'): ?><div class="alert alert-warning">Cut Off Bulanan Teller belum disetujui. Nilai kas mingguan dan transfer akan terisi setelah Admin menyetujuinya; closing final belum dapat dikunci.</div><?php endif; ?>
+    <?php endif; ?>
     <form method="post" id="closingKeuanganForm">
         <?php echo layananToken(); ?><input type="hidden" name="simpan_closing_keuangan" value="1">
         <div class="card mb-3"><div class="card-body row g-3 align-items-end">
@@ -138,26 +227,27 @@ $page_title = 'Closing Bulanan Keuangan';
         </div></div>
         <div class="row g-3">
             <div class="col-xl-6"><section class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Aset / Harta</h2></div><div class="card-body row g-3">
-                <?php foreach (['kas_minggu_1','kas_minggu_2','kas_minggu_3','kas_minggu_4','bank_bri','piutang_agt','piutang_agtj','bunga','inventaris'] as $key): ?>
-                <div class="col-md-6"><label class="form-label" for="<?php echo $key; ?>"><?php echo htmlspecialchars($fields[$key]); ?></label><input class="form-control money-input" type="number" min="0" step="0.01" id="<?php echo $key; ?>" name="<?php echo $key; ?>" value="<?php echo htmlspecialchars((string)$data[$key]); ?>" <?php echo $locked ? 'disabled' : ''; ?>></div>
+                <?php foreach (['kas_minggu_1','kas_minggu_2','kas_minggu_3','kas_minggu_4','kas_minggu_5','transfer','piutang_agt','piutang_agtj','bunga_agt','bunga_agtj','inventaris'] as $key): ?>
+                <div class="col-md-6"><label class="form-label" for="<?php echo $key; ?>"><?php echo htmlspecialchars($fields[$key]); ?></label><input class="form-control money-input" type="number" min="0" step="0.01" id="<?php echo $key; ?>" name="<?php echo $key; ?>" value="<?php echo htmlspecialchars((string)$data[$key]); ?>" <?php echo $locked ? 'disabled' : (in_array($key, $manualKeys, true) ? '' : 'readonly'); ?>></div>
                 <?php endforeach; ?>
                 <div class="col-12 d-flex justify-content-between border-top pt-3"><strong>Total Aset</strong><strong id="totalAset"><?php echo formatRupiah($totals['total_aset']); ?></strong></div>
             </div></section></div>
-            <div class="col-xl-6"><section class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Kewajiban + Modal</h2></div><div class="card-body row g-3">
-                <?php foreach (['simpanan_pokok','simpanan_sukarela','simpanan_anggota','hutang_usaha','shu_belum_dibagi','cadangan_dana'] as $key): ?>
-                <div class="col-md-6"><label class="form-label" for="<?php echo $key; ?>"><?php echo htmlspecialchars($fields[$key]); ?></label><input class="form-control money-input" type="number" min="0" step="0.01" id="<?php echo $key; ?>" name="<?php echo $key; ?>" value="<?php echo htmlspecialchars((string)$data[$key]); ?>" <?php echo $locked ? 'disabled' : ''; ?>></div>
+            <div class="col-xl-6"><section class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Kewajiban + Modal</h2><small class="text-muted">Simpanan otomatis mengikuti kategori simpanan pada transaksi bulan ini.</small></div><div class="card-body row g-3">
+                <?php foreach (($data['simpanan_per_jenis'] ?? []) as $index => $simpanan): ?><div class="col-md-6"><label class="form-label"><?php echo htmlspecialchars((string)($simpanan['nama'] ?? 'Simpanan'), ENT_QUOTES, 'UTF-8'); ?></label><input class="form-control" type="text" data-simpanan-value="<?php echo htmlspecialchars((string)($simpanan['nominal'] ?? 0), ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars(formatRupiah($simpanan['nominal'] ?? 0), ENT_QUOTES, 'UTF-8'); ?>" readonly></div><?php endforeach; ?>
+                <?php foreach (['hutang_usaha','shu_belum_dibagi','cadangan_dana'] as $key): ?>
+                <div class="col-md-6"><label class="form-label" for="<?php echo $key; ?>"><?php echo htmlspecialchars($fields[$key]); ?></label><input class="form-control money-input" type="number" min="0" step="0.01" id="<?php echo $key; ?>" name="<?php echo $key; ?>" value="<?php echo htmlspecialchars((string)$data[$key]); ?>" <?php echo $locked ? 'disabled' : (in_array($key, $manualKeys, true) ? '' : 'readonly'); ?>></div>
                 <?php endforeach; ?>
                 <div class="col-12 d-flex justify-content-between border-top pt-3"><strong>Total Kewajiban + Modal</strong><strong id="totalLiabilitas"><?php echo formatRupiah($totals['total_liabilitas_modal']); ?></strong></div>
                 <div class="col-12 alert <?php echo abs($totals['selisih_balance']) <= .01 ? 'alert-success' : 'alert-danger'; ?> mb-0" id="balanceAlert">Cek balance (Aset − Kewajiban + Modal): <strong id="balanceValue"><?php echo formatRupiah($totals['selisih_balance']); ?></strong><span id="balanceState" class="ms-2"><?php echo abs($totals['selisih_balance']) <= .01 ? 'Balance' : 'Belum balance'; ?></span></div>
             </div></section></div>
-            <div class="col-xl-6"><section class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Pengeluaran</h2></div><div class="card-body row g-3">
+            <div class="col-xl-6"><section class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Pengeluaran</h2><small class="text-muted">Biaya administrasi diisi Admin. Pos lain sementara Rp 0.</small></div><div class="card-body row g-3">
                 <?php foreach (['biaya_gaji','biaya_administrasi','biaya_perlengkapan','biaya_sewa','biaya_penyusutan'] as $key): ?>
-                <div class="col-md-6"><label class="form-label" for="<?php echo $key; ?>"><?php echo htmlspecialchars($fields[$key]); ?></label><input class="form-control money-input" type="number" min="0" step="0.01" id="<?php echo $key; ?>" name="<?php echo $key; ?>" value="<?php echo htmlspecialchars((string)$data[$key]); ?>" <?php echo $locked ? 'disabled' : ''; ?>></div>
+                <div class="col-md-6"><label class="form-label" for="<?php echo $key; ?>"><?php echo htmlspecialchars($fields[$key]); ?></label><input class="form-control money-input" type="number" min="0" step="0.01" id="<?php echo $key; ?>" name="<?php echo $key; ?>" value="<?php echo htmlspecialchars((string)$data[$key]); ?>" <?php echo $locked ? 'disabled' : (in_array($key, $manualKeys, true) ? '' : 'readonly'); ?>></div>
                 <?php endforeach; ?>
                 <div class="col-12 d-flex justify-content-between"><span>Total Biaya Operasional</span><strong id="biayaOperasional">Rp 0</strong></div><div class="col-12 d-flex justify-content-between"><span>Total Biaya Non Operasional</span><strong id="biayaNonOperasional">Rp 0</strong></div><div class="col-12 d-flex justify-content-between border-top pt-3"><strong>Total Biaya</strong><strong id="totalBiaya"><?php echo formatRupiah($totals['total_biaya']); ?></strong></div>
             </div></section></div>
             <div class="col-xl-6"><section class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Ringkasan Bulan Ini</h2></div><div class="card-body row g-3">
-                <div class="col-12"><label class="form-label" for="pendapatan_jasa">Pendapatan Jasa Pinjaman</label><input class="form-control money-input" type="number" min="0" step="0.01" id="pendapatan_jasa" name="pendapatan_jasa" value="<?php echo htmlspecialchars((string)$data['pendapatan_jasa']); ?>" <?php echo $locked ? 'disabled' : ''; ?>></div>
+                <div class="col-12"><label class="form-label" for="pendapatan_jasa">Pendapatan Jasa Pinjaman (otomatis dari bunga AGT + AGTJ)</label><input class="form-control money-input" type="number" min="0" step="0.01" id="pendapatan_jasa" name="pendapatan_jasa" value="<?php echo htmlspecialchars((string)$data['pendapatan_jasa']); ?>" readonly></div>
                 <div class="col-12 d-flex justify-content-between"><span>Biaya Operasional + Non Operasional</span><strong id="ringkasanBiaya"><?php echo formatRupiah($totals['total_biaya']); ?></strong></div>
                 <div class="col-12 d-flex justify-content-between border-top pt-3"><strong>Laba Bersih Bulan Ini</strong><strong id="labaBersih"><?php echo formatRupiah($totals['laba_bersih']); ?></strong></div>
                 <div class="col-12"><h3 class="h6">Catatan / rasio</h3><div class="row g-2">
@@ -188,8 +278,9 @@ $page_title = 'Closing Bulanan Keuangan';
   function rp(n){return 'Rp '+Math.round(n).toLocaleString('id-ID');}
   function sum(ids){return ids.reduce(function(a,id){return a+val(id);},0);}
   function recalc(){
-    var aset=sum(['kas_minggu_1','kas_minggu_2','kas_minggu_3','kas_minggu_4','bank_bri','piutang_agt','piutang_agtj','bunga','inventaris']);
-    var lm=sum(['simpanan_pokok','simpanan_sukarela','simpanan_anggota','hutang_usaha','shu_belum_dibagi','cadangan_dana']);
+    var aset=sum(['kas_minggu_1','kas_minggu_2','kas_minggu_3','kas_minggu_4','kas_minggu_5','transfer','piutang_agt','piutang_agtj','bunga_agt','bunga_agtj','inventaris']);
+    var simpanan=Array.from(document.querySelectorAll('[data-simpanan-value]')).reduce(function(total,input){return total+(Number(input.dataset.simpananValue)||0);},0);
+    var lm=simpanan+sum(['hutang_usaha','shu_belum_dibagi','cadangan_dana']);
     var bo=sum(['biaya_gaji','biaya_administrasi','biaya_perlengkapan','biaya_sewa']);var bn=val('biaya_penyusutan');var biaya=bo+bn;
     var delta=aset-lm;var laba=val('pendapatan_jasa')-biaya;
     document.getElementById('totalAset').textContent=rp(aset);document.getElementById('totalLiabilitas').textContent=rp(lm);

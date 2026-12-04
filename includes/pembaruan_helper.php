@@ -53,6 +53,22 @@ function validasiNominalPinjaman(float $nominal, array $batas): void
     }
 }
 
+/** Recheck a saved application at approval/disbursement, including its original limit snapshot. */
+function validasiBatasNominalPengajuan(PDO $db, array $pengajuan): void
+{
+    if (!empty($pengajuan['memerlukan_jaminan'])) return;
+    $batas=batasNominalPinjaman(
+        $db,
+        (int)$pengajuan['anggota_id'],
+        (float)($pengajuan['maksimal_pinjaman']??0),
+        false
+    );
+    if (isset($pengajuan['batas_pinjaman_snapshot']) && $pengajuan['batas_pinjaman_snapshot']!==null && (float)$pengajuan['batas_pinjaman_snapshot']>0) {
+        $batas['maksimum']=min((float)$batas['maksimum'],(float)$pengajuan['batas_pinjaman_snapshot']);
+    }
+    validasiNominalPinjaman((float)$pengajuan['jumlah_pinjaman'],$batas);
+}
+
 function simpanKalenderLibur(PDO $db, string $tanggal, string $nama, string $sumber, int $userId): void
 {
     $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $tanggal);

@@ -4,6 +4,7 @@
  */
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/pembaruan_helper.php';
 
 if (!isLoggedIn() || (!isAdmin() && !isTeller())) {
     http_response_code(403);
@@ -24,6 +25,14 @@ if ($_POST) {
         
         try {
             $db->beginTransaction();
+
+            $qValidasi=$db->prepare("SELECT pp.id,pp.anggota_id,pp.jumlah_pinjaman,pp.batas_pinjaman_snapshot,jp.maksimal_pinjaman,jp.memerlukan_jaminan
+                FROM pengajuan_pinjaman pp JOIN jenis_pinjaman jp ON jp.id=pp.jenis_pinjaman_id
+                WHERE pp.id=? AND pp.status='menunggu' FOR UPDATE");
+            $qValidasi->execute([(int)$id]);$pengajuanValidasi=$qValidasi->fetch(PDO::FETCH_ASSOC);
+            if(!$pengajuanValidasi)throw new Exception('Data pengajuan tidak ditemukan atau sudah diproses.');
+            $db->prepare('SELECT id FROM anggota WHERE id=? FOR UPDATE')->execute([(int)$pengajuanValidasi['anggota_id']]);
+            validasiBatasNominalPengajuan($db,$pengajuanValidasi);
             
             // Update pengajuan status
             $query_update = "UPDATE pengajuan_pinjaman SET status = 'disetujui', 

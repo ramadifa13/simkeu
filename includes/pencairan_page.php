@@ -7,6 +7,7 @@
 require_once __DIR__ . '/../config/bootstrap.php';
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/pembaruan_helper.php';
 
 if (!isLoggedIn()) {
     header('Location: ../login.php');
@@ -146,7 +147,7 @@ if ($_POST && isset($_POST['proses_pencairan'])) {
         }
         $db->beginTransaction();
 
-        $stmt = $db->prepare("SELECT pp.*, jp.memerlukan_jaminan, jp.nama_jenis, j.id AS jaminan_id, j.jenis_barang,
+        $stmt = $db->prepare("SELECT pp.*, jp.memerlukan_jaminan, jp.maksimal_pinjaman, jp.nama_jenis, j.id AS jaminan_id, j.jenis_barang,
                                      j.identitas_barang, j.deskripsi_barang, j.kapasitas_memori, j.nama_pemilik_stnk, a.nama_lengkap, a.kode_anggota, a.kode_anggota_jaminan,
                                      a.ktp, a.alamat, a.telepon, a.tempat_lahir, a.tanggal_lahir
                               FROM pengajuan_pinjaman pp
@@ -160,6 +161,7 @@ if ($_POST && isset($_POST['proses_pencairan'])) {
         if (!$pengajuan) {
             throw new Exception("Pengajuan tidak ditemukan atau belum disetujui Admin");
         }
+        validasiBatasNominalPengajuan($db,$pengajuan);
         $stmt = $db->prepare("SELECT COUNT(*) FROM pinjaman WHERE pengajuan_id = ?");
         $stmt->execute([$id]);
         if ((int) $stmt->fetchColumn() > 0) {

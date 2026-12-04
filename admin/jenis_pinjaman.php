@@ -312,11 +312,12 @@ $page_title = 'Jenis Pinjaman';
                                             <span class="badge bg-secondary"><?php echo htmlspecialchars(labelBunga($jenis['bunga'], 'tahunan')); ?> lama</span>
                                             <small class="ui-jpin-warn d-block">Belum ada tarif flat</small>
                                             <?php else: ?>
-                                            <div class="ui-jpin-tarif-badges">
-                                                <?php foreach ($jenis['tarif'] as $tenor => $bunga): ?>
-                                                <span class="ui-jpin-tarif-badge"><?php echo (int)$tenor; ?> bln · <?php echo htmlspecialchars(labelBunga($bunga, 'flat')); ?></span>
-                                                <?php endforeach; ?>
-                                            </div>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary js-tarif-detail"
+                                                    data-bs-toggle="modal" data-bs-target="#tarifDetailModal"
+                                                    data-nama="<?php echo htmlspecialchars($jenis['nama_jenis'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                    data-tarif="<?php echo htmlspecialchars(json_encode((object)$jenis['tarif'], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"
+                                                    aria-label="Lihat rincian bunga <?php echo htmlspecialchars($jenis['nama_jenis'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                    title="Lihat rincian bunga per tenor"><i class="ti ti-eye" aria-hidden="true"></i></button>
                                             <?php endif; ?>
                                         </td>
                                         <td>
@@ -376,6 +377,13 @@ $page_title = 'Jenis Pinjaman';
                 </div>
             </div>
         <?php include __DIR__ . '/../includes/layout/shell_end.php'; ?>
+
+    <div class="modal fade ui-jpin-modal" id="tarifDetailModal" tabindex="-1" aria-labelledby="tarifDetailTitle" aria-hidden="true">
+        <div class="modal-dialog modal-sm modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title h5" id="tarifDetailTitle">Rincian bunga</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+            <div class="modal-body"><div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Tenor</th><th class="text-end">Bunga flat</th></tr></thead><tbody id="tarifDetailBody"></tbody></table></div></div>
+        </div></div>
+    </div>
 
     <div class="modal fade ui-jpin-modal" id="addModal" tabindex="-1" aria-labelledby="addModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
@@ -697,6 +705,24 @@ $page_title = 'Jenis Pinjaman';
 
             form.addEventListener('submit', function (e) {
                 if (!validasiFormTarif(form)) e.preventDefault();
+            });
+        }
+
+        var tarifDetailModal = document.getElementById('tarifDetailModal');
+        if (tarifDetailModal) {
+            tarifDetailModal.addEventListener('show.bs.modal', function (event) {
+                var button = event.relatedTarget;
+                var rates = {};
+                try { rates = JSON.parse(button && button.getAttribute('data-tarif') || '{}') || {}; } catch (e) { rates = {}; }
+                document.getElementById('tarifDetailTitle').textContent = 'Bunga — ' + (button && button.getAttribute('data-nama') || 'Jenis pinjaman');
+                var body = document.getElementById('tarifDetailBody');
+                body.replaceChildren();
+                Object.keys(rates).sort(function(a,b){ return Number(a)-Number(b); }).forEach(function (tenor) {
+                    var row = document.createElement('tr');
+                    var tenorCell = document.createElement('td'); tenorCell.textContent = tenor + ' bulan';
+                    var rateCell = document.createElement('td'); rateCell.className = 'text-end'; rateCell.textContent = Number(rates[tenor]).toLocaleString('id-ID') + '% flat';
+                    row.append(tenorCell, rateCell); body.appendChild(row);
+                });
             });
         }
 

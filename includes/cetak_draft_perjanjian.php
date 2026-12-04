@@ -7,15 +7,22 @@ if (!isset($db)) {
     http_response_code(500);
     exit('Bootstrap tidak dimuat.');
 }
+require_once __DIR__ . '/pembaruan_helper.php';
 
 $id=(int)($_GET['id'] ?? 0);
-$stmt=$db->prepare("SELECT pp.*,jp.nama_jenis,jp.memerlukan_jaminan,a.nama_lengkap,a.kode_anggota,a.kode_anggota_jaminan,a.ktp,a.tempat_lahir,a.tanggal_lahir,a.alamat,a.telepon,
+$stmt=$db->prepare("SELECT pp.*,jp.nama_jenis,jp.memerlukan_jaminan,jp.maksimal_pinjaman,a.nama_lengkap,a.kode_anggota,a.kode_anggota_jaminan,a.ktp,a.tempat_lahir,a.tanggal_lahir,a.alamat,a.telepon,
  j.jenis_barang,j.identitas_barang,j.deskripsi_barang,j.kapasitas_memori,j.nama_pemilik_stnk
  FROM pengajuan_pinjaman pp JOIN jenis_pinjaman jp ON jp.id=pp.jenis_pinjaman_id JOIN anggota a ON a.id=pp.anggota_id
  LEFT JOIN jaminan_pinjaman j ON j.pengajuan_id=pp.id
  WHERE pp.id=? AND pp.status IN ('disetujui','dicairkan','batal_cair','develop','')");
 $stmt->execute([$id]);$p=$stmt->fetch(PDO::FETCH_ASSOC);
 if(!$p){http_response_code(404);exit('Pengajuan tidak ditemukan atau belum disetujui/dicairkan.');}
+try {
+    validasiBatasNominalPengajuan($db, $p);
+} catch (Throwable $e) {
+    http_response_code(409);
+    exit('Draft perjanjian belum dapat dibuat: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'));
+}
 $k=$db->query('SELECT * FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: [];
 $aturan=pengaturanPerjanjian($db);$p['bunga_dasar']=$p['bunga'];$h=!empty($p['memerlukan_jaminan'])?hitungPinjamanGadai($p['jumlah_pinjaman'],$p['bunga'], $p['tenor'],$p['frekuensi']??'bulanan'):hitungDariPinjaman($p);$tgl=date('Y-m-d');
 $akhir=hitungJatuhTempo($tgl,$h['jumlah_cicilan'],$h['frekuensi']);
