@@ -1,0 +1,70 @@
+<?php
+require_once __DIR__.'/cutoff_harian_helper.php';
+
+function cutoffPeriodeSchemaAda(PDO $db): bool
+{
+    $q=$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('teller_cutoff_mingguan','teller_closing_bulanan')");
+    return (int)$q->fetchColumn()===2;
+}
+
+function cutoffPeriodeMinggu(string $tanggalSabtu): array
+{
+    $end=new DateTimeImmutable($tanggalSabtu);
+    if($end->format('N')!=='6')throw new InvalidArgumentException('Tanggal akhir pekan harus hari Sabtu.');
+    return ['mulai'=>$end->modify('-6 days')->format('Y-m-d'),'selesai'=>$end->format('Y-m-d')];
+}
+
+function cutoffPeriodeSabtuDalamBulan(string $bulan): array
+{
+    $start=DateTimeImmutable::createFromFormat('!Y-m-d',$bulan.'-01');
+    if(!$start||$start->format('Y-m')!==$bulan)throw new InvalidArgumentException('Bulan tidak valid.');
+    $end=$start->modify('last day of this month');$days=[];
+    for($d=$start;$d<=$end;$d=$d->modify('+1 day'))if($d->format('N')==='6')$days[]=$d->format('Y-m-d');
+    return $days;
+}
+
+function cutoffPeriodeAmbilMingguan(PDO $db,string $sabtu): array
+{
+    $period=cutoffPeriodeMinggu($sabtu);
+    $q=$db->prepare('SELECT * FROM teller_cutoff_mingguan WHERE periode_mulai=? AND periode_selesai=? LIMIT 1');
+    $q->execute([$period['mulai'],$period['selesai']]);return $q->fetch(PDO::FETCH_ASSOC)?:[];
+}
+
+function cutoffPeriodeKirimMingguan(PDO $db,string $sabtu,int $tellerId,string $catatan=''): void
+{
+    $period=cutoffPeriodeMinggu($sabtu);
+    if($sabtu>date('Y-m-d'))throw new RuntimeException('Cut Off mingguan hanya dapat dikirim setelah hari Sabtu selesai.');
+    $q=$db->prepare("SELECT tanggal,status,saldo_awal,total_masuk,transfer_non_tunai,total_keluar,saldo_fisik,ringkasan_json FROM teller_cutoff_harian WHERE tanggal BETWEEN ? AND ? ORDER BY tanggal,id");
+    $q->execute([$period['mulai'],$period['selesai']]);$daily=$q->fetchAll(PDO::FETCH_ASSOC);
+    if(!$daily)throw new RuntimeException('Belum ada Cut Off Harian pada periode ini.');
+    $missing=$db->prepare("SELECT COUNT(*) FROM (
+        SELECT DISTINCT DATE(k.tanggal) AS tanggal FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id
+        WHERE DATE(k.tanggal) BETWEEN ? AND ? AND sa.id IS NULL AND k.jumlah>0 AND COALESCE(k.keterangan,'') NOT LIKE '%DIBATALKAN%'
+        UNION
+        SELECT DISTINCT p.tanggal_pencairan AS tanggal FROM pinjaman p
+        WHERE p.tanggal_pencairan BETWEEN ? AND ? AND p.status IN ('aktif','lunas','macet','reschedule')
+    ) aktivitas LEFT JOIN teller_cutoff_harian c ON c.tanggal=aktivitas.tanggal AND c.status='diterima' WHERE c.id IS NULL");
+    $missing->execute([$period['mulai'],$period['selesai'],$period['mulai'],$period['selesai']]);
+    if((int)$missing->fetchColumn()>0)throw new RuntimeException('Masih ada hari dengan transaksi/pencairan yang belum memiliki Cut Off Harian disetujui.');
+    $saturday=null;$in=0.0;$transfer=0.0;$out=0.0;
+    foreach($daily as $row){if($row['status']!=='diterima')throw new RuntimeException('Semua Cut Off Harian yang tercatat harus disetujui Admin terlebih dahulu.');$in+=(float)$row['total_masuk'];$transfer+=(float)$row['transfer_non_tunai'];$out+=(float)$row['total_keluar'];if($row['tanggal']===$sabtu)$saturday=$row;}
+    if(!$saturday)throw new RuntimeException('Cut Off Harian untuk hari Sabtu wajib ada dan disetujui Admin.');
+    $existing=cutoffPeriodeAmbilMingguan($db,$sabtu);
+    if($existing&&$existing['status']!=='ditolak')throw new RuntimeException('Rekap mingguan ini sudah dikirim atau disetujui dan tidak dapat diubah.');
+    $json=json_encode(['cutoff_harian'=>$daily],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+    if($existing){$q=$db->prepare("UPDATE teller_cutoff_mingguan SET teller_id=?,status='terkirim',jumlah_harian=?,saldo_awal=?,total_masuk=?,transfer_non_tunai=?,total_keluar=?,saldo_akhir=?,ringkasan_json=?,catatan=?,diterima_oleh=NULL,diterima_at=NULL,dikirim_at=NOW() WHERE id=? AND status='ditolak'");$q->execute([$tellerId,count($daily),(float)$daily[0]['saldo_awal'],$in,$transfer,$out,(float)$saturday['saldo_fisik'],$json,$catatan,(int)$existing['id']]);}
+    else{$q=$db->prepare("INSERT INTO teller_cutoff_mingguan (periode_mulai,periode_selesai,teller_id,status,jumlah_harian,saldo_awal,total_masuk,transfer_non_tunai,total_keluar,saldo_akhir,ringkasan_json,catatan) VALUES (?,?,?,'terkirim',?,?,?,?,?,?,?,?)");$q->execute([$period['mulai'],$period['selesai'],$tellerId,count($daily),(float)$daily[0]['saldo_awal'],$in,$transfer,$out,(float)$saturday['saldo_fisik'],$json,$catatan]);}
+}
+
+function cutoffPeriodeKirimBulanan(PDO $db,string $bulan,int $tellerId,string $catatan=''): void
+{
+    $saturdays=cutoffPeriodeSabtuDalamBulan($bulan);$monthEnd=date('Y-m-t',strtotime($bulan.'-01'));if($monthEnd>date('Y-m-d'))throw new RuntimeException('Closing bulanan hanya dapat dikirim setelah bulan berakhir.');
+    $weeks=[];$in=0.0;$transfer=0.0;$out=0.0;
+    $q=$db->prepare("SELECT * FROM teller_cutoff_mingguan WHERE periode_selesai=? AND status='diterima'");
+    foreach($saturdays as $saturday){$q->execute([$saturday]);$week=$q->fetch(PDO::FETCH_ASSOC);if(!$week)throw new RuntimeException('Cut Off Mingguan untuk Sabtu '.date('d/m/Y',strtotime($saturday)).' belum disetujui Admin.');$weeks[]=$week;$in+=(float)$week['total_masuk'];$transfer+=(float)$week['transfer_non_tunai'];$out+=(float)$week['total_keluar'];}
+    $q=$db->prepare('SELECT * FROM teller_closing_bulanan WHERE bulan=? LIMIT 1');$q->execute([$bulan]);$existing=$q->fetch(PDO::FETCH_ASSOC)?:[];
+    if($existing&&$existing['status']!=='ditolak')throw new RuntimeException('Closing kas bulan ini sudah dikirim atau disetujui dan tidak dapat diubah.');
+    $json=json_encode(['cutoff_mingguan'=>$weeks],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+    if($existing){$q=$db->prepare("UPDATE teller_closing_bulanan SET teller_id=?,status='terkirim',jumlah_mingguan=?,saldo_awal=?,total_masuk=?,transfer_non_tunai=?,total_keluar=?,saldo_akhir=?,ringkasan_json=?,catatan=?,diterima_oleh=NULL,diterima_at=NULL,dikirim_at=NOW() WHERE id=? AND status='ditolak'");$q->execute([$tellerId,count($weeks),(float)$weeks[0]['saldo_awal'],$in,$transfer,$out,(float)$weeks[count($weeks)-1]['saldo_akhir'],$json,$catatan,(int)$existing['id']]);}
+    else{$q=$db->prepare("INSERT INTO teller_closing_bulanan (bulan,teller_id,status,jumlah_mingguan,saldo_awal,total_masuk,transfer_non_tunai,total_keluar,saldo_akhir,ringkasan_json,catatan) VALUES (?,?,'terkirim',?,?,?,?,?,?,?,?)");$q->execute([$bulan,$tellerId,count($weeks),(float)$weeks[0]['saldo_awal'],$in,$transfer,$out,(float)$weeks[count($weeks)-1]['saldo_akhir'],$json,$catatan]);}
+}

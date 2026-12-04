@@ -49,7 +49,7 @@ $primaryKpis = $isAdmin
         ['label' => 'Setoran hari ini', 'value' => formatRupiah($d['setoran_hari_ini']['total_setoran']), 'countup' => (float)$d['setoran_hari_ini']['total_setoran'], 'countup_prefix' => 'Rp ', 'hint' => $setoranHariIniHint, 'icon' => 'ti ti-cash-banknote', 'tone' => 'success'],
         ['label' => 'Pinjaman cair', 'value' => formatRupiah($d['pinjaman_stats']['total_nominal']), 'countup' => (float)$d['pinjaman_stats']['total_nominal'], 'countup_prefix' => 'Rp ', 'hint' => (int)$d['pinjaman_stats']['aktif'] . ' aktif', 'icon' => 'ti ti-cash', 'tone' => 'danger'],
         ['label' => 'Sisa tagihan', 'value' => formatRupiah($d['pinjaman_stats']['total_sisa']), 'countup' => (float)$d['pinjaman_stats']['total_sisa'], 'countup_prefix' => 'Rp ', 'hint' => 'Pokok + bunga', 'icon' => 'ti ti-hourglass', 'tone' => 'warning'],
-        ['label' => 'Saldo kas', 'value' => formatRupiah($d['stat_kas']['saldo']), 'countup' => (float)$d['stat_kas']['saldo'], 'countup_prefix' => 'Rp ', 'hint' => 'Tersedia', 'icon' => 'ti ti-wallet', 'tone' => 'info'],
+        ['label' => 'Saldo kas', 'value' => formatRupiah($d['stat_kas']['saldo']), 'countup' => (float)$d['stat_kas']['saldo'], 'countup_prefix' => 'Rp ', 'hint' => $isAdmin ? 'Saldo acuan disahkan' : 'Tersedia', 'icon' => 'ti ti-wallet', 'tone' => 'info'],
         ['label' => 'Waserda', 'value' => formatRupiah($d['waserda_stats']['total_nominal']), 'countup' => (float)$d['waserda_stats']['total_nominal'], 'countup_prefix' => 'Rp ', 'hint' => (int)$d['waserda_stats']['total_transaksi'] . ' trx', 'icon' => 'ti ti-building-store', 'tone' => 'success'],
         [
             'label' => 'Pertumbuhan laba',

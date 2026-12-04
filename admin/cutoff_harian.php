@@ -87,8 +87,8 @@ $page_title='Cut Off Harian';$pageTitle='Cut Off Harian';$pageSubtitle='Penerima
     <?php if (function_exists('ui_flash')) ui_flash(); ?>
     <nav class="cutoff-period-tabs" aria-label="Periode cut off">
         <a class="is-active" href="cutoff_harian.php" aria-current="page"><i class="ti ti-calendar-event"></i> Harian</a>
-        <button type="button" disabled title="Cut Off Mingguan belum diaktifkan"><i class="ti ti-calendar-week"></i> Mingguan <small>Segera</small></button>
-        <button type="button" disabled title="Cut Off Bulanan belum diaktifkan"><i class="ti ti-calendar-month"></i> Bulanan <small>Segera</small></button>
+        <a href="cutoff_mingguan.php"><i class="ti ti-calendar-week"></i> Mingguan</a>
+        <a href="cutoff_bulanan.php"><i class="ti ti-calendar-month"></i> Bulanan</a>
     </nav>
     <section class="cutoff-hero"><div><div class="cutoff-kicker">ADMIN</div><h1>Cut Off Harian Teller</h1><p>Periksa ringkasan transaksi, kas fisik, dan selisih sebelum konfirmasi.</p></div><span class="cutoff-hero-icon"><i class="ti ti-report-money"></i></span></section>
     <section class="cutoff-admin-stats" aria-label="Ringkasan cut off">

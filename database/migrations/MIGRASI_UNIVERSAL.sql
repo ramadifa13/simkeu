@@ -933,8 +933,8 @@ CREATE TABLE IF NOT EXISTS `teller_cutoff_harian` (
   `status` ENUM('terkirim','diterima','ditolak') NOT NULL DEFAULT 'terkirim',
   `saldo_awal` DECIMAL(15,2) NOT NULL DEFAULT 0,
   `total_masuk` DECIMAL(15,2) NOT NULL DEFAULT 0,
-  `total_keluar` DECIMAL(15,2) NOT NULL DEFAULT 0,
   `transfer_non_tunai` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_keluar` DECIMAL(15,2) NOT NULL DEFAULT 0,
   `saldo_seharusnya` DECIMAL(15,2) NOT NULL DEFAULT 0,
   `saldo_fisik` DECIMAL(15,2) NOT NULL DEFAULT 0,
   `selisih` DECIMAL(15,2) NOT NULL DEFAULT 0,
@@ -1006,6 +1006,7 @@ CREATE TABLE IF NOT EXISTS `kas_reset_harian_log` (
   `tanggal_mulai` DATE NOT NULL,
   `jumlah_baris` INT NOT NULL DEFAULT 0,
   `total_masuk` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `transfer_non_tunai` DECIMAL(15,2) NOT NULL DEFAULT 0,
   `total_keluar` DECIMAL(15,2) NOT NULL DEFAULT 0,
   `backup_referensi` VARCHAR(500) NOT NULL,
   `catatan` VARCHAR(500) NOT NULL,
@@ -1095,4 +1096,53 @@ CREATE TABLE IF NOT EXISTS `kas_reset_harian_uji_arsip` (
   PRIMARY KEY (`id`),
   KEY `idx_reset_uji_tanggal` (`tanggal_mulai`,`diarsipkan_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Rekap Cut Off Mingguan dan Closing Kas Bulanan (berdasarkan pekan berakhir Sabtu).
+CREATE TABLE IF NOT EXISTS `teller_cutoff_mingguan` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `periode_mulai` DATE NOT NULL,
+  `periode_selesai` DATE NOT NULL,
+  `teller_id` INT NOT NULL,
+  `status` ENUM('terkirim','diterima','ditolak') NOT NULL DEFAULT 'terkirim',
+  `jumlah_harian` INT NOT NULL DEFAULT 0,
+  `saldo_awal` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_masuk` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `transfer_non_tunai` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_keluar` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `saldo_akhir` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `ringkasan_json` MEDIUMTEXT NOT NULL,
+  `catatan` VARCHAR(1000) NOT NULL DEFAULT '',
+  `diterima_oleh` INT NULL,
+  `diterima_at` DATETIME NULL,
+  `dikirim_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_cutoff_mingguan_periode` (`periode_mulai`,`periode_selesai`),
+  KEY `idx_cutoff_mingguan_status` (`status`,`periode_selesai`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `teller_closing_bulanan` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `bulan` CHAR(7) NOT NULL,
+  `teller_id` INT NOT NULL,
+  `status` ENUM('terkirim','diterima','ditolak') NOT NULL DEFAULT 'terkirim',
+  `jumlah_mingguan` INT NOT NULL DEFAULT 0,
+  `saldo_awal` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_masuk` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `transfer_non_tunai` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `total_keluar` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `saldo_akhir` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `ringkasan_json` MEDIUMTEXT NOT NULL,
+  `catatan` VARCHAR(1000) NOT NULL DEFAULT '',
+  `diterima_oleh` INT NULL,
+  `diterima_at` DATETIME NULL,
+  `dikirim_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_closing_kas_bulan` (`bulan`),
+  KEY `idx_closing_kas_status` (`status`,`bulan`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `teller_cutoff_mingguan`
+  ADD COLUMN IF NOT EXISTS `transfer_non_tunai` DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER `total_masuk`;
+ALTER TABLE `teller_closing_bulanan`
+  ADD COLUMN IF NOT EXISTS `transfer_non_tunai` DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER `total_masuk`;
 

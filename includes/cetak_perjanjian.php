@@ -204,7 +204,7 @@ if (!empty($data['jaminan']['ada'])) {
         . $e($data['jaminan']['jenis']) . '<br>' . nl2br($e($detailJaminan))
         . $labelKapasitas . $labelStnk
         . '<br>Jaminan dikembalikan sepenuhnya setelah seluruh hutang dan bunga lunas 100%.</p>';
-    $html .= '<h4>PASAL 4 - WANPRESTASI</h4><p>Apabila PIHAK KEDUA tidak melunasi pada tanggal jatuh tempo, PIHAK PERTAMA berhak menjual atau mengalihkan jaminan untuk pelunasan hutang. Kelebihan hasil penjualan dikembalikan kepada PIHAK KEDUA; kekurangannya tetap menjadi kewajiban PIHAK KEDUA.</p>';
+    $html .= '<h4>PASAL 4 - WANPRESTASI</h4><p>Apabila pada waktu jatuh tempo PIHAK KEDUA tidak melunasi kewajibannya, PIHAK KEDUA diberikan batas waktu maksimal 3 (tiga) bulan untuk melunasi. Apabila sampai batas waktu tersebut kewajiban belum dilunasi, PIHAK PERTAMA berhak menjual atau mengalihkan jaminan untuk pelunasan hutang. Kelebihan hasil penjualan dikembalikan kepada PIHAK KEDUA; kekurangannya tetap menjadi kewajiban PIHAK KEDUA.</p>';
     $html .= '<h4>PASAL 5 - PENYELESAIAN SENGKETA</h4><p>Perselisihan diselesaikan terlebih dahulu secara musyawarah mufakat. Jika tidak tercapai, diselesaikan melalui jalur hukum yang berlaku.</p>';
 } else {
     $html .= '<h4>Ketentuan Perjanjian</h4><div style="line-height:1.5">' . nl2br($e($data['isi_perjanjian'])) . '</div>';

@@ -189,8 +189,8 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
         <?php if (function_exists('ui_flash')) ui_flash(); ?>
         <nav class="cutoff-period-tabs" aria-label="Periode cut off">
             <a class="is-active" href="cutoff_harian.php" aria-current="page"><i class="ti ti-calendar-event"></i> Harian</a>
-            <button type="button" disabled title="Cut Off Mingguan belum diaktifkan"><i class="ti ti-calendar-week"></i> Mingguan <small>Segera</small></button>
-            <button type="button" disabled title="Cut Off Bulanan belum diaktifkan"><i class="ti ti-calendar-month"></i> Bulanan <small>Segera</small></button>
+            <a href="cutoff_mingguan.php"><i class="ti ti-calendar-week"></i> Mingguan</a>
+            <a href="cutoff_bulanan.php"><i class="ti ti-calendar-month"></i> Bulanan</a>
         </nav>
         <section class="cutoff-hero">
             <div>

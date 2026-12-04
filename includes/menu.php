@@ -57,7 +57,15 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Closing Angsuran', 'icon' => 'ti ti-calendar-off', 'href' => 'closing_angsuran.php', 'pages' => ['closing_angsuran.php']],
                 ],
             ],
-            ['title' => 'Cut Off', 'icon' => 'ti ti-cash-register', 'href' => 'jurnal_harian.php', 'pages' => ['jurnal_harian.php', 'cutoff_harian.php']],
+            [
+                'title' => 'Cut Off', 'icon' => 'ti ti-cash-register',
+                'pages' => ['jurnal_harian.php', 'cutoff_harian.php', 'cutoff_mingguan.php', 'cutoff_bulanan.php'],
+                'children' => [
+                    ['title' => 'Jurnal / Harian', 'icon' => 'ti ti-calendar-event', 'href' => 'jurnal_harian.php', 'pages' => ['jurnal_harian.php', 'cutoff_harian.php']],
+                    ['title' => 'Mingguan', 'icon' => 'ti ti-calendar-week', 'href' => 'cutoff_mingguan.php', 'pages' => ['cutoff_mingguan.php']],
+                    ['title' => 'Bulanan', 'icon' => 'ti ti-calendar-month', 'href' => 'cutoff_bulanan.php', 'pages' => ['cutoff_bulanan.php']],
+                ],
+            ],
             [
                 'title' => 'Akun', 'icon' => 'ti ti-user-cog',
                 'pages' => ['profil.php', 'ubah_password.php'],
@@ -128,7 +136,15 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Laba & Kas Pinjaman', 'icon' => 'ti ti-chart-histogram', 'href' => 'laporan_laba.php', 'pages' => ['laporan_laba.php']],
                 ],
             ],
-            ['title' => 'Cut Off', 'icon' => 'ti ti-cash-register', 'href' => 'cutoff_harian.php', 'pages' => ['cutoff_harian.php']],
+            [
+                'title' => 'Cut Off', 'icon' => 'ti ti-cash-register',
+                'pages' => ['cutoff_harian.php', 'cutoff_mingguan.php', 'cutoff_bulanan.php'],
+                'children' => [
+                    ['title' => 'Harian', 'icon' => 'ti ti-calendar-event', 'href' => 'cutoff_harian.php', 'pages' => ['cutoff_harian.php']],
+                    ['title' => 'Mingguan', 'icon' => 'ti ti-calendar-week', 'href' => 'cutoff_mingguan.php', 'pages' => ['cutoff_mingguan.php']],
+                    ['title' => 'Bulanan', 'icon' => 'ti ti-calendar-month', 'href' => 'cutoff_bulanan.php', 'pages' => ['cutoff_bulanan.php']],
+                ],
+            ],
             ['title' => 'Saldo Awal Kas', 'icon' => 'ti ti-wallet', 'href' => 'saldo_awal_kas.php', 'pages' => ['saldo_awal_kas.php']],
             ['title' => 'SHU', 'icon' => 'ti ti-calculator', 'href' => 'shu.php', 'pages' => ['shu.php', 'shu_anggota.php', 'shu_laporan.php']],
             [

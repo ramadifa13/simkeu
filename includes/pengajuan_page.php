@@ -148,7 +148,7 @@ if ($_POST && isset($_POST['ajukan_pinjaman'])) {
             throw new Exception("Jumlah pinjaman harus berupa angka rupiah penuh lebih dari 0");
         }
 
-        $batas_pengajuan = batasNominalPinjaman($db, (int)$anggota_id, (float)$jenis_info['maksimal_pinjaman']);
+        $batas_pengajuan = batasNominalPinjaman($db, (int)$anggota_id, (float)$jenis_info['maksimal_pinjaman'], !empty($jenis_info['memerlukan_jaminan']));
         validasiNominalPinjaman((float)$jumlah_pinjaman, $batas_pengajuan);
 
         $fasilitas_prioritas=empty($_POST['fasilitas_prioritas'])?0:1;
@@ -277,7 +277,7 @@ if ($_POST && isset($_POST['ajukan_pinjaman'])) {
         $stmt->bindValue(':fasilitas_prioritas',$fasilitas_prioritas,PDO::PARAM_INT);
         $stmt->bindValue(':kategori_shu',$kategori_shu);
         $stmt->bindValue(':ketua_kelompok_id',$ketua_kelompok_id,$ketua_kelompok_id===null?PDO::PARAM_NULL:PDO::PARAM_INT);
-        $stmt->bindValue(':batas_pinjaman_snapshot',(float)$batas_pengajuan['maksimum']);
+        $stmt->bindValue(':batas_pinjaman_snapshot',is_finite((float)$batas_pengajuan['maksimum'])?(float)$batas_pengajuan['maksimum']:null,is_finite((float)$batas_pengajuan['maksimum'])?PDO::PARAM_STR:PDO::PARAM_NULL);
         $stmt->bindValue(':nasabah_lanjutan',(int)$batas_pengajuan['lanjutan'],PDO::PARAM_INT);
         $stmt->bindParam(':tanggal_pengajuan', $waktu_ajuan);
         $stmt->bindValue(':hari_angsuran', $hari_angsuran, $hari_angsuran === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
@@ -574,7 +574,7 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
                                                     data-tarif="<?= htmlspecialchars(json_encode((object)$jenis['tarif']), ENT_QUOTES) ?>"
                                                     data-frekuensi="<?= htmlspecialchars($jenis['frekuensi_diizinkan']) ?>"
                                                     data-jaminan="<?= !empty($jenis['memerlukan_jaminan']) ? '1' : '0' ?>">
-                                                <?= htmlspecialchars($jenis['nama_jenis'] . (!empty($jenis['memerlukan_jaminan']) ? ' — Gadai' : ' — Tanpa jaminan') . ' — Maks ' . formatRupiah($jenis['maksimal_pinjaman']), ENT_QUOTES, 'UTF-8') ?>
+                                                <?= htmlspecialchars($jenis['nama_jenis'] . (!empty($jenis['memerlukan_jaminan']) ? ' — Gadai' : ' — Tanpa jaminan') . (!empty($jenis['memerlukan_jaminan']) ? '' : ' — Maks ' . formatRupiah($jenis['maksimal_pinjaman'])), ENT_QUOTES, 'UTF-8') ?>
                                             </option>
                                             <?php endforeach; ?>
                                         </select>
@@ -965,22 +965,25 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
             const produk = jenisSelect.options[jenisSelect.selectedIndex];
             const anggota = anggotaSelect.options[anggotaSelect.selectedIndex];
             if (!produk || !produk.value || !anggota || !anggota.value) return {minimum:0,maksimum:0,produk:0};
-            const productMax = Number(produk.getAttribute('data-maksimal')) || 0;
+            const memerlukanJaminan = produk.getAttribute('data-jaminan') === '1';
+            const productMaxValue = Number(produk.getAttribute('data-maksimal')) || 0;
+            const productMax = memerlukanJaminan ? Infinity : (productMaxValue > 0 ? productMaxValue : Infinity);
             const last = Number(anggota.getAttribute('data-terakhir-lunas')) || 0;
             const adminRaw = anggota.getAttribute('data-limit-admin');
             const policyMax = last > 0 ? last + 2000000 : 2000000;
-            return {minimum:last > 0 ? 500000 : 1000000, maksimum:Math.min(productMax,policyMax,adminRaw ? Number(adminRaw) : Infinity),produk:productMax,policy:policyMax,admin:adminRaw ? Number(adminRaw) : Infinity};
+            const maksimum = memerlukanJaminan ? Infinity : Math.min(productMax,policyMax,adminRaw ? Number(adminRaw) : Infinity);
+            return {minimum:last > 0 ? 500000 : 1000000, maksimum:maksimum,produk:productMax,policy:policyMax,admin:adminRaw ? Number(adminRaw) : Infinity,memerlukanJaminan:memerlukanJaminan};
         }
         function tampilkanBatasAktif() {
             const b=batasAktif();
             const info=document.getElementById('maxInfo');
             const alert=document.getElementById('limitPeringatan');
             if(!b.maksimum){info.textContent='Pilih anggota dan jenis pinjaman untuk melihat batas.';alert.hidden=true;return b;}
-            info.textContent='Minimum: '+formatRp(b.minimum)+' · Maksimal yang dapat diajukan: '+formatRp(b.maksimum)+' · Kelipatan Rp500.000';
-            const dibatasi=b.maksimum < b.produk;
+            info.textContent='Minimum: '+formatRp(b.minimum)+(b.memerlukanJaminan?' · Tidak ada batas maksimum untuk pinjaman dengan jaminan':(Number.isFinite(b.maksimum)?' · Maksimal: '+formatRp(b.maksimum):' · Tidak ada batas maksimum produk'))+' · Kelipatan Rp500.000';
+            const dibatasi=!b.memerlukanJaminan&&b.maksimum < b.produk;
             alert.hidden=!dibatasi;
             if(dibatasi) alert.textContent='Peringatan: batas kebijakan nasabah atau limit Admin membatasi produk ini sampai '+formatRp(b.maksimum)+'. Pengajuan di atas batas akan ditolak.';
-            jumlahHidden.setAttribute('max',String(b.maksimum));
+            if(Number.isFinite(b.maksimum)) jumlahHidden.setAttribute('max',String(b.maksimum)); else jumlahHidden.removeAttribute('max');
             return b;
         }
         function getTarifTerpilih() {
@@ -1183,7 +1186,7 @@ $prefillAnggotaId = isset($_GET['anggota_id']) && is_numeric($_GET['anggota_id']
             const frekuensi = (selectedOption.getAttribute('data-frekuensi') || 'bulanan').split(',');
 
             document.getElementById('tenorInfo').textContent = 'Tenor tersedia: ' + Object.keys(tarif).join(', ') + ' bulan';
-            setAmount(maksimal);
+            setAmount(Number.isFinite(maksimal)?maksimal:batas.minimum);
 
             Object.keys(tarif).forEach(function (t) {
                 tenorSelect.innerHTML += '<option value="' + t + '">' + t + ' bulan (bunga ' + tarif[t] + '%)</option>';

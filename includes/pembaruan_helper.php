@@ -12,7 +12,7 @@ function statusNasabahLanjutan(PDO $db, int $anggotaId): bool
     return (bool)$q->fetchColumn();
 }
 
-function batasNominalPinjaman(PDO $db, int $anggotaId, float $batasJenis): array
+function batasNominalPinjaman(PDO $db, int $anggotaId, float $batasJenis, bool $memerlukanJaminan = false): array
 {
     $q = $db->prepare("SELECT jumlah_pinjaman FROM pinjaman
         WHERE anggota_id=? AND status='lunas'
@@ -26,7 +26,12 @@ function batasNominalPinjaman(PDO $db, int $anggotaId, float $batasJenis): array
     $limit = $db->prepare('SELECT batas_maksimum FROM pengajuan_limit_pinjaman WHERE anggota_id=? AND aktif=1 ORDER BY dibuat_pada DESC,id DESC LIMIT 1');
     $limit->execute([$anggotaId]);
     $batasAdmin = $limit->fetchColumn();
-    $maksimum = min(max(0.0, $batasJenis), $maksimumKebijakan, $batasAdmin === false ? INF : (float)$batasAdmin);
+    $maksimumProduk = $batasJenis > 0 ? $batasJenis : INF;
+    // Pinjaman berjaminan tidak dikenai plafon maksimum; limit khusus Admin
+    // dan kebijakan pinjaman tanpa jaminan hanya berlaku pada pinjaman AGT.
+    $maksimum = $memerlukanJaminan
+        ? INF
+        : min($maksimumProduk, $maksimumKebijakan, $batasAdmin === false ? INF : (float)$batasAdmin);
     return [
         'lanjutan' => $lanjutan,
         'minimum' => $minimum,

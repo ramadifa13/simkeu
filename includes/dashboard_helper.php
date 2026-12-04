@@ -537,6 +537,23 @@ if (!function_exists('dashboardLoadStaffData')) {
         $totalPencairan = (float)dashboardFetchScalar($db, 'SELECT COALESCE(SUM(jumlah_pinjaman),0) FROM pinjaman');
         $totalMasuk = $totalSetoran + $totalAngsuranKas + $totalWaserdaKas;
         $saldoLedger = (float)dashboardFetchScalar($db, 'SELECT COALESCE(saldo_sesudah,0) FROM kas ORDER BY id DESC LIMIT 1');
+        if ($role === 'admin') {
+            // Dashboard Admin menampilkan saldo terakhir yang sudah disahkan,
+            // bukan ledger berjalan yang berubah setiap transaksi teller.
+            try {
+                $approvedCash = dashboardFetchRow($db, "SELECT tanggal,saldo_fisik AS saldo FROM teller_cutoff_harian WHERE status='diterima' ORDER BY tanggal DESC,id DESC LIMIT 1");
+                $openingCash = dashboardFetchRow($db, 'SELECT tanggal_efektif AS tanggal,nominal AS saldo FROM kas_saldo_awal ORDER BY tanggal_efektif DESC,id DESC LIMIT 1');
+                if ($approvedCash && (!$openingCash || (string)$approvedCash['tanggal'] >= (string)$openingCash['tanggal'])) {
+                    $saldoLedger = (float)$approvedCash['saldo'];
+                } elseif ($openingCash) {
+                    $saldoLedger = (float)$openingCash['saldo'];
+                } else {
+                    $saldoLedger = 0.0;
+                }
+            } catch (Throwable $e) {
+                // Skema Cut Off belum terpasang: hindari merusak dashboard lama.
+            }
+        }
         $statKas = [
             'total_masuk' => $totalMasuk,
             'total_keluar' => $totalKeluar,
