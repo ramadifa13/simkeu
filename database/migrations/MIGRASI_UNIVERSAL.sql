@@ -761,6 +761,9 @@ SELECT
 FROM pinjaman p
 WHERE p.kode_pinjaman = 'PJN-20261013-0007'
   AND NOT EXISTS (
+    SELECT 1 FROM transaksi WHERE kode_transaksi = 'BYR-SOLIKAH-6-OKT30'
+  )
+  AND NOT EXISTS (
     SELECT 1 FROM kas WHERE keterangan LIKE '%BYR-20261030-SOLIKAH-6%'
   );
 
