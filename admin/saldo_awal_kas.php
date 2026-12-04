@@ -39,19 +39,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
             }
             $db->beginTransaction();
             $db->query('SELECT id FROM koperasi WHERE id=1 FOR UPDATE')->fetchColumn();
+            $isTestRebase = (string)($_POST['mode_reset'] ?? '') === 'uji';
             $already = $db->query('SELECT id FROM kas_reset_harian_log LIMIT 1 FOR UPDATE');
-            if ($already->fetchColumn()) throw new RuntimeException('Reset kas percobaan hanya boleh dijalankan satu kali.');
             $openingExists = $db->query('SELECT id FROM kas_saldo_awal LIMIT 1 FOR UPDATE');
-            if ($openingExists->fetchColumn()) throw new RuntimeException('Saldo awal sudah dibuat; reset kas percobaan tidak dapat diulang.');
+            if (!$isTestRebase && $already->fetchColumn()) throw new RuntimeException('Reset kas percobaan awal hanya boleh dijalankan satu kali.');
+            if (!$isTestRebase && $openingExists->fetchColumn()) throw new RuntimeException('Saldo awal sudah dibuat; gunakan langkah reset khusus uji coba.');
+            if ($isTestRebase && !$openingExists->fetchColumn()) throw new RuntimeException('Saldo awal lama tidak ditemukan. Gunakan proses penetapan saldo awal pertama.');
             if ((string)($_POST['uang_fisik_tersedia'] ?? '') !== '1') throw new RuntimeException('Konfirmasi bahwa uang kas fisik Rp1.000.000 tersedia pada tanggal mulai.');
             $futureCutoff = $db->prepare('SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal>=?');
             $futureCutoff->execute([$tanggalMulai]);
             if ((int)$futureCutoff->fetchColumn() > 0) throw new RuntimeException('Ada Cut Off pada atau setelah tanggal mulai. Periksa periode sebelum reset.');
-            $futureKas = $db->prepare('SELECT COUNT(*) FROM kas WHERE DATE(tanggal)>=?');
+            $futureKas = $db->prepare($isTestRebase
+                ? 'SELECT COUNT(*) FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id WHERE DATE(k.tanggal)>=? AND sa.id IS NULL'
+                : 'SELECT COUNT(*) FROM kas WHERE DATE(tanggal)>=?');
             $futureKas->execute([$tanggalMulai]);
             if ((int)$futureKas->fetchColumn() > 0) throw new RuntimeException('Sudah ada transaksi kas pada atau setelah tanggal mulai. Reset dibatalkan untuk menjaga urutan saldo.');
 
-            $select = $db->prepare('SELECT id,transaksi_id,jenis,jumlah,saldo_sebelum,saldo_sesudah,keterangan,tanggal FROM kas WHERE DATE(tanggal)<? ORDER BY id FOR UPDATE');
+            $select = $db->prepare($isTestRebase
+                ? 'SELECT DISTINCT k.id,k.transaksi_id,k.jenis,k.jumlah,k.saldo_sebelum,k.saldo_sesudah,k.keterangan,k.tanggal FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id WHERE DATE(k.tanggal)<? OR sa.id IS NOT NULL ORDER BY k.id FOR UPDATE'
+                : 'SELECT id,transaksi_id,jenis,jumlah,saldo_sebelum,saldo_sesudah,keterangan,tanggal FROM kas WHERE DATE(tanggal)<? ORDER BY id FOR UPDATE');
             $select->execute([$tanggalMulai]);
             $rows = $select->fetchAll(PDO::FETCH_ASSOC);
             $archive = $db->prepare('INSERT INTO kas_percobaan_arsip (kas_id_asal,transaksi_id,jenis,jumlah,saldo_sebelum,saldo_sesudah,keterangan,tanggal,diarsipkan_oleh) VALUES (?,?,?,?,?,?,?,?,?)');
@@ -66,7 +72,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
                 if ($row['jenis'] === 'masuk') $totalMasuk += (float)$row['jumlah'];
                 elseif ($row['jenis'] === 'keluar') $totalKeluar += (float)$row['jumlah'];
             }
-            $delete = $db->prepare('DELETE FROM kas WHERE DATE(tanggal)<?');
+            $delete = $db->prepare($isTestRebase
+                ? 'DELETE k FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id WHERE DATE(k.tanggal)<? OR sa.id IS NOT NULL'
+                : 'DELETE FROM kas WHERE DATE(tanggal)<?');
             $delete->execute([$tanggalMulai]);
             if ($delete->rowCount() !== count($rows)) throw new RuntimeException('Jumlah baris berubah saat proses reset; transaksi dibatalkan.');
             $remaining = (int)$db->query('SELECT COUNT(*) FROM kas')->fetchColumn();
@@ -76,12 +84,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
             $insertKas = $db->prepare("INSERT INTO kas (transaksi_id,jenis,jumlah,saldo_sebelum,saldo_sesudah,keterangan,tanggal) VALUES (0,'masuk',?,0,?,?,?)");
             $insertKas->execute([1000000.00,1000000.00,$description,$tanggalMulai.' 00:00:00']);
             $kasId = (int)$db->lastInsertId();
-            $opening = $db->prepare('INSERT INTO kas_saldo_awal (tanggal_efektif,nominal,kas_id,catatan,dibuat_oleh) VALUES (?,?,?,?,?)');
-            $opening->execute([$tanggalMulai,1000000.00,$kasId,$openingNote,(int)$_SESSION['user_id']]);
-            $log = $db->prepare('INSERT INTO kas_reset_harian_log (tanggal_mulai,jumlah_baris,total_masuk,total_keluar,backup_referensi,catatan,dijalankan_oleh) VALUES (?,?,?,?,?,?,?)');
-            $log->execute([$tanggalMulai, count($rows), $totalMasuk, $totalKeluar, $backupRef, $note, (int)$_SESSION['user_id']]);
+            $openingExistsAtDate=$db->prepare('SELECT id FROM kas_saldo_awal WHERE tanggal_efektif=? FOR UPDATE');
+            $openingExistsAtDate->execute([$tanggalMulai]);$openingId=$openingExistsAtDate->fetchColumn();
+            if($openingId){
+                $opening=$db->prepare('UPDATE kas_saldo_awal SET nominal=?,kas_id=?,catatan=?,dibuat_oleh=? WHERE id=?');
+                $opening->execute([1000000.00,$kasId,$openingNote,(int)$_SESSION['user_id'],(int)$openingId]);
+            }else{
+                $opening=$db->prepare('INSERT INTO kas_saldo_awal (tanggal_efektif,nominal,kas_id,catatan,dibuat_oleh) VALUES (?,?,?,?,?)');
+                $opening->execute([$tanggalMulai,1000000.00,$kasId,$openingNote,(int)$_SESSION['user_id']]);
+            }
+            $existingLog=$db->prepare('SELECT id FROM kas_reset_harian_log WHERE tanggal_mulai=? FOR UPDATE');
+            $existingLog->execute([$tanggalMulai]);$logId=$existingLog->fetchColumn();
+            if($logId){
+                $log=$db->prepare("UPDATE kas_reset_harian_log SET jumlah_baris=?,total_masuk=?,total_keluar=?,backup_referensi=CONCAT(backup_referensi,' | ',?),catatan=CONCAT(catatan,' | RESET UJI: ',?),dijalankan_oleh=? WHERE id=?");
+                $log->execute([count($rows),$totalMasuk,$totalKeluar,$backupRef,$note,(int)$_SESSION['user_id'],(int)$logId]);
+            }else{
+                $log=$db->prepare('INSERT INTO kas_reset_harian_log (tanggal_mulai,jumlah_baris,total_masuk,total_keluar,backup_referensi,catatan,dijalankan_oleh) VALUES (?,?,?,?,?,?,?)');
+                $log->execute([$tanggalMulai,count($rows),$totalMasuk,$totalKeluar,$backupRef,$note,(int)$_SESSION['user_id']]);
+            }
             $db->commit();
-            $_SESSION['success'] = 'Mutasi kas masa percobaan berhasil diarsipkan. Saldo awal Rp1.000.000 dicatat pada '.$tanggalMulai.'. Data pinjaman, angsuran, simpanan, dan anggota tetap.';
+            $_SESSION['success'] = ($isTestRebase?'Arsip kas uji coba diperbarui. ':'Mutasi kas masa percobaan berhasil diarsipkan. ').'Saldo awal Rp1.000.000 dicatat pada '.$tanggalMulai.'. Data pinjaman, angsuran, simpanan, anggota, dan sisa tagihan tetap.';
             header('Location: saldo_awal_kas.php?tanggal_mulai='.rawurlencode($tanggalMulai));
             exit;
         }
@@ -98,6 +120,7 @@ $latestResetRow = null;
 $latestOpeningRow = null;
 $preview = ['jumlah'=>0,'masuk'=>0.0,'keluar'=>0.0];
 $futureKasCount = 0;
+$futureKasOperationalCount = 0;
 $futureCutoffCount = 0;
 if ($ready && $tanggalValid($tanggalMulai)) {
     $latestResetRow = $db->query('SELECT * FROM kas_reset_harian_log ORDER BY id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -117,6 +140,9 @@ if ($ready && $tanggalValid($tanggalMulai)) {
     $q = $db->prepare('SELECT COUNT(*) FROM kas WHERE DATE(tanggal)>=?');
     $q->execute([$tanggalMulai]);
     $futureKasCount = (int)$q->fetchColumn();
+    $q = $db->prepare('SELECT COUNT(*) FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id WHERE DATE(k.tanggal)>=? AND sa.id IS NULL');
+    $q->execute([$tanggalMulai]);
+    $futureKasOperationalCount = (int)$q->fetchColumn();
     $q = $db->prepare('SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal>=?');
     $q->execute([$tanggalMulai]);
     $futureCutoffCount = (int)$q->fetchColumn();
@@ -185,6 +211,23 @@ $page_title='Saldo Awal & Reset Kas';$pageTitle='Saldo Awal & Reset Kas';$pageSu
     </div></section>
     <?php endif; ?>
 
+<?php if ($latestOpeningRow): ?>
+<section class="card mb-3 border-info"><div class="card-body">
+    <h2 class="h3">Uji coba ulang saldo awal</h2>
+    <p>Arsipkan mutasi kas lama dan pasang kembali saldo uji Rp1.000.000 untuk tanggal pilihan. Data anggota, pinjaman, angsuran, simpanan, dan sisa tagihan tidak diubah. Buat backup database terbaru sebelum melanjutkan.</p>
+    <form method="post" onsubmit="return confirm('Mutasi kas lama akan masuk arsip dan saldo uji Rp1.000.000 akan dipasang kembali. Pastikan backup tersedia.');">
+        <?= layananToken() ?><input type="hidden" name="mode_reset" value="uji"><input type="hidden" name="tanggal_mulai" value="<?= htmlspecialchars($tanggalMulai,ENT_QUOTES,'UTF-8') ?>">
+        <div class="mb-3"><label class="form-label" for="catatanRebase">Catatan pengujian</label><textarea class="form-control" id="catatanRebase" name="catatan" minlength="5" maxlength="500" required>Persiapan ulang saldo awal untuk pengujian Cut Off Harian</textarea></div>
+        <div class="mb-3"><label class="form-label" for="backupRebase">Nama/lokasi backup database terbaru</label><input class="form-control" id="backupRebase" name="backup_referensi" minlength="5" maxlength="500" placeholder="Contoh: backups/backup-sebelum-uji-cutoff.sql" required></div>
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="backupRebaseOk" name="backup_terverifikasi" value="1" required><label class="form-check-label" for="backupRebaseOk">Saya sudah memastikan backup terbaru dapat dipulihkan.</label></div>
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="kasRebaseOk" name="uang_fisik_tersedia" value="1" required><label class="form-check-label" for="kasRebaseOk">Saldo kas uji Rp1.000.000 tersedia pada tanggal mulai.</label></div>
+        <div class="mb-3"><label class="form-label" for="konfirmasiRebase">Ketik <code>BERSIHKAN KAS PERCOBAAN</code></label><input class="form-control" id="konfirmasiRebase" name="konfirmasi" autocomplete="off" required></div>
+        <?php $rebaseBlocked=$tanggalMulai>date('Y-m-d')||$futureKasOperationalCount>0||$futureCutoffCount>0; ?>
+        <button class="btn btn-outline-warning" type="submit" name="arsipkan_kas_percobaan" value="1" <?= $rebaseBlocked?'disabled':'' ?>>Arsipkan kas lama &amp; pasang saldo uji</button>
+        <?php if ($rebaseBlocked): ?><small class="d-block text-danger mt-2"><?php if($tanggalMulai>date('Y-m-d')): ?>Tanggal efektif belum tiba. <?php endif; ?><?php if($futureKasOperationalCount>0): ?>Ada <?= $futureKasOperationalCount ?> mutasi operasional pada/setelah tanggal mulai. <?php endif; ?><?php if($futureCutoffCount>0): ?>Ada Cut Off pada/setelah tanggal mulai; reset diblokir.<?php endif; ?></small><?php else: ?><small class="d-block text-secondary mt-2">Pratinjau: <?= (int)$preview['jumlah'] ?> baris kas sebelum tanggal mulai akan diarsipkan.</small><?php endif; ?>
+    </form>
+</div></section>
+<?php endif; ?>
 </main>
 <?php include __DIR__.'/../includes/layout/shell_end.php'; ?>
 </body></html>
