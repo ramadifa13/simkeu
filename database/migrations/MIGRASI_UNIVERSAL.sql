@@ -1077,3 +1077,19 @@ CREATE TABLE IF NOT EXISTS `teller_jurnal_harian_audit` (
 ALTER TABLE `teller_cutoff_harian`
   ADD COLUMN IF NOT EXISTS `jurnal_id` BIGINT NULL AFTER `catatan`,
   ADD COLUMN IF NOT EXISTS `jurnal_versi` INT NULL AFTER `jurnal_id`;
+
+-- Snapshot arsip tiap pengulangan reset masa uji.
+CREATE TABLE IF NOT EXISTS `kas_reset_harian_uji_arsip` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `tanggal_mulai` DATE NOT NULL,
+  `backup_referensi` VARCHAR(500) NOT NULL,
+  `kas_json` MEDIUMTEXT NOT NULL,
+  `cutoff_json` MEDIUMTEXT NOT NULL,
+  `jurnal_json` LONGTEXT NOT NULL,
+  `catatan` VARCHAR(500) NOT NULL,
+  `diarsipkan_oleh` INT NOT NULL,
+  `diarsipkan_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_reset_uji_tanggal` (`tanggal_mulai`,`diarsipkan_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
