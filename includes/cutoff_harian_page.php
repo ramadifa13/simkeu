@@ -14,7 +14,7 @@ $errorCutoff = '';
 $nilaiForm = $_POST;
 $checksForm = is_array($nilaiForm['checklist'] ?? null) ? array_map('strval',$nilaiForm['checklist']) : [];
 $lembarForm = is_array($nilaiForm['lembar'] ?? null) ? $nilaiForm['lembar'] : [];
-$denominasi = [100000=>'Rp 100.000',50000=>'Rp 50.000',20000=>'Rp 20.000',10000=>'Rp 10.000',5000=>'Rp 5.000'];
+$denominasi = [100000=>'Rp 100.000',50000=>'Rp 50.000',20000=>'Rp 20.000',10000=>'Rp 10.000',5000=>'Rp 5.000',2000=>'Rp 2.000',1000=>'Rp 1.000',500=>'Rp 500'];
 $lpmOptions = ['Minggu ke-1','Minggu ke-2','Minggu ke-3','Minggu ke-4','Minggu ke-5'];
 $defaultLpm = 'Minggu ke-' . min(5, (int)ceil((int)date('j', strtotime($tanggal)) / 7));
 
@@ -73,11 +73,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_cutoff']) && $
         }
         $rawKoin = trim((string)($_POST['uang_kecil'] ?? '0'));
         if ($rawKoin === '') $rawKoin = '0';
-        if (!preg_match('/^\d{1,12}(?:\.\d{1,2})?$/D',$rawKoin)) throw new Exception('Nominal Rp 5.000 dan koin tidak valid.');
+        if (!preg_match('/^\d{1,12}$/D',$rawKoin)) throw new Exception('Nominal koin atau uang kecil harus berupa bilangan bulat rupiah.');
         $jumlahLembar['uang_kecil'] = (float)$rawKoin;
         $uangFisik += (float)$rawKoin;
 
         $saldoSeharusnya = $saldoAwal + (float)$ringkasan['saldo_kas_bersih'];
+        if ($saldoSeharusnya < -0.009) {
+            throw new Exception('Saldo kas laci menjadi minus. Jangan menambah angsuran yang tidak benar-benar dibayar. Catat dahulu sumber dana masuk yang nyata, atau pastikan pencairan memang dibayar tunai sebelum Cut Off.');
+        }
         $journalCheck=jurnalHarianVerifikasi($db,$jurnal,$saldoSeharusnya);
         if(!$journalCheck['valid'])throw new Exception(implode(' ',$journalCheck['errors']));
         $selisih = round($uangFisik - $saldoSeharusnya,2);
@@ -280,9 +283,9 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
                 <h2>3. Rincian Uang Fisik di Laci</h2>
                 <div class="cutoff-list cutoff-money">
                     <?php foreach ($denominasi as $nominal=>$label): ?>
-                    <label class="cutoff-row"><span><?= $label ?></span><span class="cutoff-count"><input type="number" class="js-cutoff-lembar" name="lembar[<?= $nominal ?>]" min="0" step="1" value="<?= htmlspecialchars((string)($lembarForm[$nominal]??'0'),ENT_QUOTES,'UTF-8') ?>" placeholder="0" inputmode="numeric"><small>lembar</small></span><strong class="js-subtotal" data-denom="<?= $nominal ?>"><?= formatRupiah(0) ?></strong></label>
+                    <label class="cutoff-row"><span><?= $label ?></span><span class="cutoff-count"><input type="number" class="js-cutoff-lembar" name="lembar[<?= $nominal ?>]" min="0" step="1" value="<?= htmlspecialchars((string)($lembarForm[$nominal]??'0'),ENT_QUOTES,'UTF-8') ?>" placeholder="0" inputmode="numeric"><small><?= $nominal<=2000?'lembar/keping':'lembar' ?></small></span><strong class="js-subtotal" data-denom="<?= $nominal ?>"><?= formatRupiah(0) ?></strong></label>
                     <?php endforeach; ?>
-                    <label class="cutoff-row"><span>Rp 5.000 + Koin</span><span class="cutoff-count"><span class="cutoff-rp">Rp</span><input type="number" name="uang_kecil" id="uangKecil" min="0" step="500" value="<?= htmlspecialchars((string)($nilaiForm['uang_kecil']??''),ENT_QUOTES,'UTF-8') ?>" placeholder="Nominal uang kecil" inputmode="numeric"></span><strong class="js-subtotal" id="subtotalKecil"><?= formatRupiah(0) ?></strong></label>
+                    <label class="cutoff-row"><span>Koin / uang kecil lainnya (nominal manual)</span><span class="cutoff-count"><span class="cutoff-rp">Rp</span><input type="number" name="uang_kecil" id="uangKecil" min="0" step="1" value="<?= htmlspecialchars((string)($nilaiForm['uang_kecil']??''),ENT_QUOTES,'UTF-8') ?>" placeholder="Masukkan nominal tepat" inputmode="numeric"></span><strong class="js-subtotal" id="subtotalKecil"><?= formatRupiah(0) ?></strong></label>
                 </div>
             </section>
 
@@ -328,9 +331,9 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
             </section>
             <section class="cutoff-section"><h2>3. Rincian Uang Fisik di Laci</h2><div class="cutoff-list cutoff-money">
                 <?php foreach ($denominasi as $nominal=>$label): $count=(int)($savedCash[(string)$nominal]??0); ?>
-                <div class="cutoff-row"><span><?= $label ?></span><small><?= $count ?> lembar</small><strong><?= formatRupiah($nominal*$count) ?></strong></div>
+                <div class="cutoff-row"><span><?= $label ?></span><small><?= $count ?> <?= $nominal<=2000?'lembar/keping':'lembar' ?></small><strong><?= formatRupiah($nominal*$count) ?></strong></div>
                 <?php endforeach; ?>
-                <div class="cutoff-row"><span>Rp 5.000 + Koin</span><small>Uang kecil</small><strong><?= formatRupiah((float)($savedCash['uang_kecil']??0)) ?></strong></div>
+                <div class="cutoff-row"><span>Koin / uang kecil lainnya</span><small>Nominal manual</small><strong><?= formatRupiah((float)($savedCash['uang_kecil']??0)) ?></strong></div>
             </div></section>
             <section class="cutoff-section"><h2>4. Catatan</h2><div class="cutoff-saved-note"><?= nl2br(htmlspecialchars((string)($existing['catatan']??'Tidak ada catatan.'),ENT_QUOTES,'UTF-8')) ?></div><p class="cutoff-saved-meta">Shift: <?= htmlspecialchars((string)($existing['shift']??'08.00 - 16.00 WIB'),ENT_QUOTES,'UTF-8') ?> · LPM: <?= htmlspecialchars((string)($existing['lpm']??'Minggu ke-1'),ENT_QUOTES,'UTF-8') ?></p></section>
         <?php endif; ?>
@@ -424,9 +427,10 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
     var due=open+Number(expected.dataset.delta||0);expected.textContent=hasOpening?rp(due):'Menunggu saldo awal Admin';physical.textContent=rp(total);
     var diff=Math.round((total-due)*100)/100;var ready=hasOpening&&Math.abs(diff)<0.01&&checks.every(function(c){return c.checked;})&&(!opening||opening.value!=='');
     if(!hasOpening){balance.textContent='Saldo awal belum ditetapkan Admin atau Cut Off sebelumnya belum disetujui.';balance.classList.add('is-unbalanced');balance.classList.remove('is-balanced');}
+    else if(due<0){balance.textContent='SALDO SISTEM MINUS '+rp(Math.abs(due))+' - Catat sumber dana masuk yang nyata; jangan menambah angsuran fiktif.';balance.classList.add('is-unbalanced');balance.classList.remove('is-balanced');}
     else if(Math.abs(diff)<0.01){balance.textContent='SELISIH: Rp 0 · BALANCE ✓ · SIAP KIRIM';balance.classList.add('is-balanced');balance.classList.remove('is-unbalanced');}
     else{balance.textContent='SELISIH: '+rp(Math.abs(diff))+(diff>0?' · LEBIH':' · KURANG')+' · KAS BELUM BALANCE';balance.classList.add('is-unbalanced');balance.classList.remove('is-balanced');}
-    button.disabled=!ready;
+    button.disabled=!ready||due<0;
   }
   inputs.forEach(function(input){input.addEventListener('input',sync);});
   [coins,opening].filter(Boolean).forEach(function(input){input.addEventListener('input',sync);});
@@ -461,7 +465,7 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
     var balance=document.getElementById('tellerCutoffHistoryBalance');balance.replaceChildren();
     add(balance,'Saldo awal kas',money(d.saldoAwal));add(balance,'Saldo seharusnya',money(d.saldoSistem));add(balance,'Kas fisik',money(d.saldoFisik));add(balance,'Selisih',money(d.selisih));add(balance,'Transfer non-tunai',money(d.transfer));
     var cash=document.getElementById('tellerCutoffHistoryCash');cash.replaceChildren();
-    Object.entries(d.cash||{}).forEach(function(entry){var denom=entry[0],count=Number(entry[1])||0;var label=denom==='uang_kecil'?'Uang kecil / koin':'Rp '+Number(denom).toLocaleString('id-ID');var amount=denom==='uang_kecil'?count:Number(denom)*count;add(cash,label+(denom==='uang_kecil'?'':' · '+count+' lembar'),money(amount));});
+    Object.entries(d.cash||{}).forEach(function(entry){var denom=entry[0],count=Number(entry[1])||0;var value=Number(denom)||0;var label=denom==='uang_kecil'?'Koin / uang kecil lainnya':'Rp '+value.toLocaleString('id-ID');var amount=denom==='uang_kecil'?count:value*count;add(cash,label+(denom==='uang_kecil'?'':' · '+count+(value<=2000?' lembar/keping':' lembar')),money(amount));});
     if(!cash.childElementCount)add(cash,'Rincian uang','Tidak tersedia');
     var note=(d.catatan||'').trim();document.getElementById('tellerCutoffHistoryNoteWrap').hidden=!note;set('tellerCutoffHistoryNote',note);
     var reason=(d.alasan||'').trim();document.getElementById('tellerCutoffHistoryRejectWrap').hidden=!reason;set('tellerCutoffHistoryReject',reason);
