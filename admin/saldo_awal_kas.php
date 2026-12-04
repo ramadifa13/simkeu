@@ -94,10 +94,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
 
 $resetRow = null;
 $openingRow = null;
+$latestResetRow = null;
+$latestOpeningRow = null;
 $preview = ['jumlah'=>0,'masuk'=>0.0,'keluar'=>0.0];
 $futureKasCount = 0;
 $futureCutoffCount = 0;
 if ($ready && $tanggalValid($tanggalMulai)) {
+    $latestResetRow = $db->query('SELECT * FROM kas_reset_harian_log ORDER BY id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC) ?: null;
+    $latestOpeningRow = $db->query('SELECT s.*,u.nama_lengkap FROM kas_saldo_awal s LEFT JOIN users u ON u.id=s.dibuat_oleh ORDER BY s.tanggal_efektif DESC,s.id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC) ?: null;
     $q = $db->prepare('SELECT * FROM kas_reset_harian_log WHERE tanggal_mulai=?');
     $q->execute([$tanggalMulai]);
     $resetRow = $q->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -137,6 +141,10 @@ $page_title='Saldo Awal & Reset Kas';$pageTitle='Saldo Awal & Reset Kas';$pageSu
             <?php if ($resetRow): ?><div class="alert alert-secondary mt-2 mb-0">Diarsipkan <?= (int)$resetRow['jumlah_baris'] ?> baris kas (masuk <?= formatRupiah((float)$resetRow['total_masuk']) ?>, keluar <?= formatRupiah((float)$resetRow['total_keluar']) ?>). Referensi backup: <?= htmlspecialchars((string)$resetRow['backup_referensi'],ENT_QUOTES,'UTF-8') ?>.</div><?php endif; ?>
         <?php elseif ($resetRow): ?>
             <div class="alert alert-info mb-0">Mutasi sebelum <?= htmlspecialchars(cutoffHarianNamaTanggal($tanggalMulai),ENT_QUOTES,'UTF-8') ?> sudah diarsipkan: <?= (int)$resetRow['jumlah_baris'] ?> baris; masuk <?= formatRupiah((float)$resetRow['total_masuk']) ?>; keluar <?= formatRupiah((float)$resetRow['total_keluar']) ?>. Saldo awal Rp1.000.000 dipasang dalam transaksi reset yang sama.</div>
+        <?php elseif ($latestOpeningRow): ?>
+            <div class="alert alert-info mb-0"><strong>Saldo awal sudah pernah ditetapkan:</strong> <?= formatRupiah((float)$latestOpeningRow['nominal']) ?> per <?= htmlspecialchars(cutoffHarianNamaTanggal((string)$latestOpeningRow['tanggal_efektif']),ENT_QUOTES,'UTF-8') ?> oleh <?= htmlspecialchars((string)($latestOpeningRow['nama_lengkap']??'Admin'),ENT_QUOTES,'UTF-8') ?>. Pengaturan ini tersimpan di database dan tidak diulang saat source code dipasang ulang.</div>
+        <?php elseif ($latestResetRow): ?>
+            <div class="alert alert-info mb-0"><strong>Arsip kas percobaan sudah pernah dijalankan</strong> untuk tanggal <?= htmlspecialchars(cutoffHarianNamaTanggal((string)$latestResetRow['tanggal_mulai']),ENT_QUOTES,'UTF-8') ?>. Reset hanya satu kali; catatan dan referensi backup tetap tersimpan.</div>
         <?php else: ?>
             <div class="alert alert-warning mb-0">Belum diproses. Tinjau jumlah dan nominal di bawah sebelum mengarsipkan mutasi kas.</div>
         <?php endif; ?>
@@ -158,7 +166,7 @@ $page_title='Saldo Awal & Reset Kas';$pageTitle='Saldo Awal & Reset Kas';$pageSu
         </tbody></table></div>
     </div></section>
 
-    <?php if (!$openingRow && !$resetRow): ?>
+    <?php if (!$openingRow && !$resetRow && !$latestOpeningRow && !$latestResetRow): ?>
     <section class="card mb-3 border-warning"><div class="card-body">
         <h2 class="h3">2. Arsipkan kas percobaan dan mulai saldo baru</h2>
         <p>Semua baris buku kas bertanggal sebelum tanggal mulai akan disalin ke arsip audit, lalu dikeluarkan dari buku kas aktif. Saldo pembukaan Rp1.000.000 dipasang dalam transaksi yang sama. Jalankan pada awal tanggal efektif setelah uang kas tersedia, sebelum Teller mencatat transaksi. Sistem membatalkan proses jika prasyarat tidak terpenuhi.</p>
