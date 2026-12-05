@@ -14,6 +14,21 @@ function cutoffPeriodeMinggu(string $tanggalSabtu): array
     return ['mulai'=>$end->modify('-6 days')->format('Y-m-d'),'selesai'=>$end->format('Y-m-d')];
 }
 
+function cutoffPeriodeMulaiOperasional(PDO $db,array $period,bool $wajib=false): string
+{
+    if(!cutoffHarianSaldoAwalSchemaAda($db)){
+        if($wajib)throw new RuntimeException('Skema saldo awal kas belum tersedia. Jalankan MIGRASI_UNIVERSAL.sql.');
+        return $period['mulai'];
+    }
+    $q=$db->prepare('SELECT tanggal_efektif FROM kas_saldo_awal WHERE tanggal_efektif<=? ORDER BY tanggal_efektif DESC,id DESC LIMIT 1');
+    $q->execute([$period['selesai']]);$effective=$q->fetchColumn();
+    if($effective===false){
+        if($wajib)throw new RuntimeException('Saldo awal kas belum ditetapkan untuk pekan ini.');
+        return $period['mulai'];
+    }
+    return max($period['mulai'],(string)$effective);
+}
+
 function cutoffPeriodeSabtuDalamBulan(string $bulan): array
 {
     $start=DateTimeImmutable::createFromFormat('!Y-m-d',$bulan.'-01');
@@ -34,8 +49,9 @@ function cutoffPeriodeKirimMingguan(PDO $db,string $sabtu,int $tellerId,string $
 {
     $period=cutoffPeriodeMinggu($sabtu);
     if($sabtu>date('Y-m-d'))throw new RuntimeException('Cut Off mingguan hanya dapat dikirim setelah hari Sabtu selesai.');
+    $mulaiOperasional=cutoffPeriodeMulaiOperasional($db,$period,true);
     $q=$db->prepare("SELECT tanggal,status,saldo_awal,total_masuk,transfer_non_tunai,total_keluar,saldo_fisik,ringkasan_json FROM teller_cutoff_harian WHERE tanggal BETWEEN ? AND ? ORDER BY tanggal,id");
-    $q->execute([$period['mulai'],$period['selesai']]);$daily=$q->fetchAll(PDO::FETCH_ASSOC);
+    $q->execute([$mulaiOperasional,$period['selesai']]);$daily=$q->fetchAll(PDO::FETCH_ASSOC);
     if(!$daily)throw new RuntimeException('Belum ada Cut Off Harian pada periode ini.');
     $surplusUnion=cutoffHarianSurplusSchemaAda($db)
         ? " UNION SELECT s.tanggal FROM kas_setoran_surplus s WHERE s.tanggal BETWEEN ? AND ? AND s.status='tercatat'"
@@ -48,8 +64,8 @@ function cutoffPeriodeKirimMingguan(PDO $db,string $sabtu,int $tellerId,string $
         WHERE p.tanggal_pencairan BETWEEN ? AND ? AND p.status IN ('aktif','lunas','macet','reschedule')".$surplusUnion."
     ) aktivitas LEFT JOIN teller_cutoff_harian c ON c.tanggal=aktivitas.tanggal
     WHERE c.id IS NULL OR c.status<>'diterima' ORDER BY aktivitas.tanggal");
-    $missingParams=[$period['mulai'],$period['selesai'],$period['mulai'],$period['selesai']];
-    if($surplusUnion!=='')array_push($missingParams,$period['mulai'],$period['selesai']);
+    $missingParams=[$mulaiOperasional,$period['selesai'],$mulaiOperasional,$period['selesai']];
+    if($surplusUnion!=='')array_push($missingParams,$mulaiOperasional,$period['selesai']);
     $missing->execute($missingParams);$missingDays=$missing->fetchAll(PDO::FETCH_ASSOC);
     if($missingDays){
         $details=[];
