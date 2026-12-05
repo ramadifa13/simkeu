@@ -5,6 +5,7 @@
  */
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/cutoff_harian_helper.php';
 
 if (!isLoggedIn()) {
     header('Location: ../login.php');
@@ -84,6 +85,27 @@ if (isset($lockedSet[$bulanDefault]) || !isset($previewMap[$bulanDefault])) {
 }
 $previewDefault = $previewMap[$bulanDefault] ?? ['jumlah' => 0, 'total' => 0.0];
 
+$bulanReview = (string)($_GET['review_bulan'] ?? $bulanDefault);
+if (!closingBulanValid($bulanReview)) $bulanReview = $bulanDefault;
+$cutoffReviewHarian = [];
+$cutoffReviewMingguan = [];
+if (isAdmin()) {
+    $reviewAwal = $bulanReview . '-01';
+    $reviewAkhir = date('Y-m-t', strtotime($reviewAwal));
+    $qTables = $db->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('teller_cutoff_harian','teller_cutoff_mingguan')");
+    $reviewTables = $qTables->fetchAll(PDO::FETCH_COLUMN);
+    if (in_array('teller_cutoff_harian', $reviewTables, true)) {
+        $qReview = $db->prepare("SELECT c.*,u.nama_lengkap AS nama_teller FROM teller_cutoff_harian c LEFT JOIN users u ON u.id=c.teller_id WHERE c.tanggal BETWEEN ? AND ? ORDER BY c.tanggal,c.id");
+        $qReview->execute([$reviewAwal,$reviewAkhir]);
+        $cutoffReviewHarian = $qReview->fetchAll(PDO::FETCH_ASSOC);
+    }
+    if (in_array('teller_cutoff_mingguan', $reviewTables, true)) {
+        $qReview = $db->prepare("SELECT c.*,u.nama_lengkap AS nama_teller FROM teller_cutoff_mingguan c LEFT JOIN users u ON u.id=c.teller_id WHERE c.periode_selesai BETWEEN ? AND ? ORDER BY c.periode_mulai,c.periode_selesai,c.id");
+        $qReview->execute([$reviewAwal,$reviewAkhir]);
+        $cutoffReviewMingguan = $qReview->fetchAll(PDO::FETCH_ASSOC);
+    }
+}
+
 $totalTerkunci = 0;
 $totalPembayaran = 0;
 $totalNominal = 0.0;
@@ -129,6 +151,37 @@ $page_title = 'Closing Angsuran';
                 </header>
 
                 <?php ui_flash(); ?>
+
+                <?php if (isAdmin()): ?>
+                <section class="card mb-3" id="reviewCutoffKas">
+                    <div class="card-header ui-dash-sec d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <span class="ui-dash-sec-title"><i class="ti ti-report-analytics" aria-hidden="true"></i>Review Cut Off Harian & Mingguan</span>
+                        <a class="btn btn-sm btn-outline-success" href="closing_keuangan.php?bulan=<?php echo rawurlencode($bulanReview); ?>"><i class="ti ti-file-description me-1"></i>Laporan Closing format Word</a>
+                    </div>
+                    <div class="card-body">
+                        <form method="get" class="row g-2 align-items-end mb-3">
+                            <div class="col-sm-4 col-md-3"><label class="form-label" for="cutoffReviewMonth">Bulan yang ditinjau</label><input class="form-control" type="month" id="cutoffReviewMonth" name="review_bulan" value="<?php echo htmlspecialchars($bulanReview, ENT_QUOTES, 'UTF-8'); ?>" required></div>
+                            <div class="col-auto"><button class="btn btn-outline-success" type="submit">Tampilkan</button></div>
+                            <div class="col-auto"><a class="btn btn-outline-danger" target="_blank" rel="noopener" href="../admin/cetak_closing_keuangan.php?bulan=<?php echo rawurlencode($bulanReview); ?>"><i class="ti ti-file-type-pdf me-1"></i>PDF Laporan Closing</a></div>
+                        </form>
+                        <div class="row g-3">
+                            <div class="col-12"><h3 class="h6">Cut Off Harian · <?php echo htmlspecialchars($fmtBulan($bulanReview), ENT_QUOTES, 'UTF-8'); ?></h3><div class="table-responsive"><table class="table table-sm table-hover align-middle"><thead><tr><th>Hari / tanggal</th><th>Teller</th><th>Status</th><th class="text-end">Masuk</th><th class="text-end">Keluar</th><th class="text-end">Saldo akhir</th><th>Rincian</th></tr></thead><tbody>
+                                <?php foreach ($cutoffReviewHarian as $cutoffRow): $cutStatus=(string)$cutoffRow['status']; $cutStatusClass=match($cutStatus){'diterima'=>'success','ditolak'=>'danger','terkirim'=>'warning',default=>'secondary'}; $cutDetail=json_encode($cutoffRow,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES); ?>
+                                <tr><td><?php echo htmlspecialchars(cutoffHarianNamaTanggal((string)$cutoffRow['tanggal']),ENT_QUOTES,'UTF-8'); ?></td><td><?php echo htmlspecialchars((string)($cutoffRow['nama_teller']??'Teller'),ENT_QUOTES,'UTF-8'); ?></td><td><span class="badge rounded-pill text-bg-<?php echo $cutStatusClass; ?>"><?php echo htmlspecialchars($cutStatus==='diterima'?'Disetujui':($cutStatus==='ditolak'?'Ditolak':($cutStatus==='terkirim'?'Menunggu Admin':'Belum dikirim')),ENT_QUOTES,'UTF-8'); ?></span></td><td class="text-end"><?php echo formatRupiah((float)$cutoffRow['total_masuk']); ?></td><td class="text-end"><?php echo formatRupiah((float)$cutoffRow['total_keluar']); ?></td><td class="text-end fw-semibold"><?php echo formatRupiah((float)$cutoffRow['saldo_fisik']); ?></td><td><button class="btn btn-sm btn-outline-success js-closing-cutoff-detail" type="button" data-kind="harian" data-detail="<?php echo htmlspecialchars((string)$cutDetail,ENT_QUOTES,'UTF-8'); ?>"><i class="ti ti-eye me-1"></i>Lihat</button></td></tr>
+                                <?php endforeach; ?>
+                                <?php if (!$cutoffReviewHarian): ?><tr><td colspan="7" class="text-center text-muted py-3">Belum ada Cut Off Harian pada bulan ini.</td></tr><?php endif; ?>
+                            </tbody></table></div></div>
+                            <div class="col-12"><h3 class="h6">Rekap Cut Off Mingguan</h3><div class="table-responsive"><table class="table table-sm table-hover align-middle"><thead><tr><th>Periode</th><th>Teller</th><th>Status</th><th class="text-end">Jumlah hari</th><th class="text-end">Masuk</th><th class="text-end">Keluar</th><th class="text-end">Saldo akhir</th><th>Rincian</th></tr></thead><tbody>
+                                <?php foreach ($cutoffReviewMingguan as $cutoffRow): $cutStatus=(string)$cutoffRow['status']; $cutStatusClass=match($cutStatus){'diterima'=>'success','ditolak'=>'danger','terkirim'=>'warning',default=>'secondary'}; $cutDetail=json_encode($cutoffRow,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES); ?>
+                                <tr><td><?php echo htmlspecialchars((string)$cutoffRow['periode_mulai'].' s.d. '.(string)$cutoffRow['periode_selesai'],ENT_QUOTES,'UTF-8'); ?></td><td><?php echo htmlspecialchars((string)($cutoffRow['nama_teller']??'Teller'),ENT_QUOTES,'UTF-8'); ?></td><td><span class="badge rounded-pill text-bg-<?php echo $cutStatusClass; ?>"><?php echo htmlspecialchars($cutStatus==='diterima'?'Disetujui':($cutStatus==='ditolak'?'Ditolak':($cutStatus==='terkirim'?'Menunggu Admin':'Belum dikirim')),ENT_QUOTES,'UTF-8'); ?></span></td><td class="text-end"><?php echo (int)$cutoffRow['jumlah_harian']; ?></td><td class="text-end"><?php echo formatRupiah((float)$cutoffRow['total_masuk']); ?></td><td class="text-end"><?php echo formatRupiah((float)$cutoffRow['total_keluar']); ?></td><td class="text-end fw-semibold"><?php echo formatRupiah((float)$cutoffRow['saldo_akhir']); ?></td><td><button class="btn btn-sm btn-outline-success js-closing-cutoff-detail" type="button" data-kind="mingguan" data-detail="<?php echo htmlspecialchars((string)$cutDetail,ENT_QUOTES,'UTF-8'); ?>"><i class="ti ti-eye me-1"></i>Lihat</button></td></tr>
+                                <?php endforeach; ?>
+                                <?php if (!$cutoffReviewMingguan): ?><tr><td colspan="8" class="text-center text-muted py-3">Belum ada Cut Off Mingguan pada bulan ini.</td></tr><?php endif; ?>
+                            </tbody></table></div></div>
+                        </div>
+                    </div>
+                </section>
+                <div class="modal fade" id="closingCutoffDetailModal" tabindex="-1" aria-labelledby="closingCutoffDetailTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h5" id="closingCutoffDetailTitle">Rincian Cut Off</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div><div class="modal-body"><div id="closingCutoffDetailMeta" class="mb-3"></div><div class="table-responsive"><table class="table table-sm align-middle"><thead id="closingCutoffDetailHead"></thead><tbody id="closingCutoffDetailBody"></tbody></table></div><div id="closingCutoffDetailItems" class="mt-3"></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button></div></div></div></div>
+                <?php endif; ?>
 
                 <div class="alert alert-info ui-cl-info" role="status" data-ui-toast-skip>
                     <i class="ti ti-info-circle me-1" aria-hidden="true"></i>
@@ -391,5 +444,32 @@ $page_title = 'Closing Angsuran';
   }
 })();
 </script>
+<?php if (isAdmin()): ?>
+<script>
+(function(){
+  var modal=document.getElementById('closingCutoffDetailModal');if(!modal)return;
+  document.body.appendChild(modal);
+  var money=function(value){return 'Rp '+Math.round(Number(value)||0).toLocaleString('id-ID');};
+  var dateLabel=function(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||'')))return value||'—';return new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date(value+'T00:00:00'));};
+  var statusLabel=function(value){return value==='diterima'?'Disetujui':(value==='ditolak'?'Ditolak':(value==='terkirim'?'Menunggu Admin':'Belum dikirim'));};
+  var parse=function(value){try{return JSON.parse(value||'{}')||{};}catch(e){return {};}};
+  var addRow=function(parent,values){var tr=document.createElement('tr');values.forEach(function(value){var td=document.createElement('td');td.textContent=String(value??'—');tr.appendChild(td);});parent.appendChild(tr);};
+  document.querySelectorAll('.js-closing-cutoff-detail').forEach(function(button){button.addEventListener('click',function(){
+    var row=parse(button.dataset.detail);var weekly=button.dataset.kind==='mingguan';var summary=parse(row.ringkasan_json);var dates=weekly?(summary.cutoff_harian||[]):[row];
+    document.getElementById('closingCutoffDetailTitle').textContent=weekly?'Rincian Cut Off Mingguan':'Rincian Cut Off Harian';
+    var meta=document.getElementById('closingCutoffDetailMeta');meta.replaceChildren();var paragraph=document.createElement('p');paragraph.className='mb-1 fw-semibold';paragraph.textContent=weekly?(dateLabel(row.periode_mulai)+' s.d. '+dateLabel(row.periode_selesai)):(dateLabel(row.tanggal)+' · '+(row.nama_teller||'Teller'));meta.appendChild(paragraph);
+    var head=document.getElementById('closingCutoffDetailHead');var body=document.getElementById('closingCutoffDetailBody');head.replaceChildren();body.replaceChildren();var hr=document.createElement('tr');['Hari / tanggal','Status','Saldo awal','Masuk','Transfer','Keluar','Kas fisik'].forEach(function(label){var th=document.createElement('th');th.textContent=label;hr.appendChild(th);});head.appendChild(hr);
+    dates.forEach(function(day){addRow(body,[dateLabel(day.tanggal),statusLabel(day.status),money(day.saldo_awal),money(day.total_masuk),money(day.transfer_non_tunai),money(day.total_keluar),money(day.saldo_fisik)]);});
+    if(!dates.length){addRow(body,['Belum ada rincian Cut Off Harian','','','','','','']);}
+    var items=document.getElementById('closingCutoffDetailItems');items.replaceChildren();var heading=document.createElement('h3');heading.className='h6';heading.textContent=weekly?'Ringkasan transaksi per hari':'Ringkasan transaksi';items.appendChild(heading);
+    var itemTable=document.createElement('table');itemTable.className='table table-sm table-bordered align-middle';var itemHead=document.createElement('thead');var itemHeadRow=document.createElement('tr');(weekly?['Hari / tanggal','Transaksi','Jumlah','Nominal']:['Transaksi','Jumlah','Nominal']).forEach(function(label){var th=document.createElement('th');th.textContent=label;itemHeadRow.appendChild(th);});itemHead.appendChild(itemHeadRow);itemTable.appendChild(itemHead);var itemBody=document.createElement('tbody');
+    dates.forEach(function(day){var daySummary=parse(day.ringkasan_json);var dayItems=daySummary.items||{};Object.values(dayItems).forEach(function(item){if(weekly)addRow(itemBody,[dateLabel(day.tanggal),item.label||'Transaksi',Number(item.count)||0,money(item.amount)]);else addRow(itemBody,[item.label||'Transaksi',Number(item.count)||0,money(item.amount)]);});});
+    itemTable.appendChild(itemBody);items.appendChild(itemTable);
+    if(!weekly){var cash=parse(row.rincian_uang_json);var cashEntries=Object.entries(cash);if(cashEntries.length){var cashTitle=document.createElement('h3');cashTitle.className='h6 mt-3';cashTitle.textContent='Rincian uang fisik';items.appendChild(cashTitle);var cashTable=document.createElement('table');cashTable.className='table table-sm table-bordered';var cashBody=document.createElement('tbody');cashEntries.forEach(function(entry){var denomination=entry[0]==='uang_kecil'?'Uang kecil / koin':'Rp '+Number(entry[0]).toLocaleString('id-ID');addRow(cashBody,[denomination,entry[0]==='uang_kecil'?money(entry[1]):(Number(entry[1])||0)+' lembar']);});cashTable.appendChild(cashBody);items.appendChild(cashTable);}}
+    bootstrap.Modal.getOrCreateInstance(modal).show(button);
+  });});
+})();
+</script>
+<?php endif; ?>
 </body>
 </html>
