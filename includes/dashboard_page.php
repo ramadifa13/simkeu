@@ -198,12 +198,10 @@ $quickActions = $isAdmin
             <?php ui_stat_grid($primaryKpis); ?>
 
             <?php if ($isAdmin): ?>
-            <div class="modal modal-blur fade" id="dashboardDetailModal" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-                    <div class="modal-header"><h3 class="modal-title" id="dashboardDetailTitle">Rincian</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
-                    <div class="modal-body"><div class="list-group list-group-flush" id="dashboardDetailItems"></div></div>
-                </div></div>
-            </div>
+            <dialog class="dashboard-detail-dialog" id="dashboardDetailModal" aria-labelledby="dashboardDetailTitle">
+                <div class="dashboard-detail-head"><h3 id="dashboardDetailTitle">Rincian</h3><button type="button" id="dashboardDetailClose" aria-label="Tutup">&times;</button></div>
+                <div class="dashboard-detail-items" id="dashboardDetailItems"></div>
+            </dialog>
             <?php endif; ?>
 
             <?php if ($isAdmin): ?>
@@ -582,8 +580,8 @@ include __DIR__ . '/layout/shell_end.php';
       title.textContent = data.title || 'Rincian';
       list.replaceChildren();
       (data.items || []).forEach(function (item) {
-        var row = document.createElement('div'); row.className = 'list-group-item px-0';
-        var wrap = document.createElement('div'); wrap.className = 'd-flex justify-content-between align-items-start gap-3';
+        var row = document.createElement('div'); row.className = 'dashboard-detail-row';
+        var wrap = document.createElement('div'); wrap.className = 'd-flex justify-content-between align-items-start gap-3 w-100';
         var label = document.createElement('span'); label.textContent = item.label || '';
         var valueWrap = document.createElement('span'); valueWrap.className = 'text-end';
         var value = document.createElement('strong'); value.textContent = item.value || '';
@@ -591,9 +589,13 @@ include __DIR__ . '/layout/shell_end.php';
         if (item.note) { var note = document.createElement('small'); note.className = 'd-block text-muted'; note.textContent = item.note; valueWrap.appendChild(note); }
         wrap.append(label, valueWrap); row.appendChild(wrap); list.appendChild(row);
       });
-      if (window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      if (typeof modalEl.showModal === 'function' && !modalEl.open) modalEl.showModal();
     });
   });
+  var detailModal = document.getElementById('dashboardDetailModal');
+  var detailClose = document.getElementById('dashboardDetailClose');
+  if (detailModal && detailClose) detailClose.addEventListener('click', function () { detailModal.close(); });
+  if (detailModal) detailModal.addEventListener('click', function (event) { if (event.target === detailModal) detailModal.close(); });
 
   if (typeof ApexCharts === 'undefined') return;
 

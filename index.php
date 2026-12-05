@@ -8,10 +8,17 @@ if (isLoggedIn()) {
 $koperasi = $db->query('SELECT * FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: ['nama' => APP_NAME];
 $nama = $koperasi['nama'] ?? APP_NAME;
 $simpanan = $db->query(
-    "SELECT nama_jenis, deskripsi, minimum FROM jenis_simpanan
+    "SELECT nama_jenis, deskripsi, minimum, bagi_hasil FROM jenis_simpanan
      WHERE status='aktif' AND kode_jenis NOT IN ('ANG','BONUS','SHU')
-     ORDER BY id LIMIT 4"
+     ORDER BY id"
 )->fetchAll(PDO::FETCH_ASSOC);
+foreach ($simpanan as &$jenisSimpanan) {
+    // Deskripsi lama kadang menyimpan angka bunga statis; angka publik selalu mengikuti master Admin.
+    $deskripsi = trim((string)($jenisSimpanan['deskripsi'] ?? ''));
+    $jenisSimpanan['deskripsi'] = trim((string)preg_replace('/Dengan\s+bunga\s+[\d.,]+\s*%\s*(?:(?:per\s*tahun)|pertahun)?\.?\s*/iu', '', $deskripsi));
+    $jenisSimpanan['bunga_label'] = rtrim(rtrim(number_format((float)($jenisSimpanan['bagi_hasil'] ?? 0), 2, ',', '.'), '0'), ',');
+}
+unset($jenisSimpanan);
 $pinjamanRows = $db->query(
     "SELECT nama_jenis, deskripsi, memerlukan_jaminan, frekuensi_diizinkan, tenor_max
      FROM jenis_pinjaman
@@ -182,7 +189,7 @@ $jsV = @filemtime(__DIR__ . '/assets/js/public-home.js') ?: time();
                 <?php if ($simpanan): foreach ($simpanan as $s): ?>
                 <article class="lp-product lp-reveal">
                     <strong><?= homeEscape($s['nama_jenis']) ?></strong>
-                    <p><?= homeEscape($s['deskripsi'] ?: 'Ketentuan produk tersedia melalui Teller koperasi.') ?></p>
+                    <p>Keuntungan bunga <strong><?= homeEscape($s['bunga_label']) ?>% per tahun</strong>. <?= homeEscape($s['deskripsi'] ?: 'Ketentuan produk tersedia melalui Teller koperasi.') ?></p>
                     <span class="lp-product-meta">Minimum <?= formatRupiah($s['minimum'] ?? 0) ?></span>
                 </article>
                 <?php endforeach; else: ?>
