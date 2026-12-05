@@ -253,6 +253,20 @@ CREATE TABLE IF NOT EXISTS wa_pengingat_log (
  sent_at DATETIME NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  UNIQUE KEY uniq_wa_angsuran_tanggal (angsuran_id,tanggal_jadwal)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS email_pengingat_log (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY,
+ angsuran_id INT NOT NULL,
+ tanggal_jadwal DATE NOT NULL,
+ hari_sebelum TINYINT UNSIGNED NOT NULL,
+ alamat_email VARCHAR(190) NOT NULL,
+ status ENUM('terkirim','gagal') NOT NULL,
+ error_message VARCHAR(500) NULL,
+ percobaan INT UNSIGNED NOT NULL DEFAULT 1,
+ sent_at DATETIME NULL,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ UNIQUE KEY uniq_email_pengingat_jadwal (angsuran_id,tanggal_jadwal,hari_sebelum),
+ KEY idx_email_pengingat_status (status, tanggal_jadwal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT IGNORE INTO layanan_pengaturan (id,wa_denda,wa_lunas) VALUES
  (1,'Yth {nama}, Anda telat {hari} hari, denda Rp {denda}. Mohon segera dibayar.',
  'Yth {nama}, Selamat pinjaman {norek} LUNAS. Silakan hubungi kantor untuk pengambilan jaminan.');

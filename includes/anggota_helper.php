@@ -204,6 +204,7 @@ if (!function_exists('hapusAnggota')) {
             hapusAnggotaHapusBaris($db, 'pengajuan_pembatalan_angsuran', 'angsuran_id', $angsuranIds);
             hapusAnggotaHapusBaris($db, 'layanan_pengajuan_hapus_denda', 'angsuran_id', $angsuranIds);
             hapusAnggotaHapusBaris($db, 'wa_pengingat_log', 'angsuran_id', $angsuranIds);
+            hapusAnggotaHapusBaris($db, 'email_pengingat_log', 'angsuran_id', $angsuranIds);
             hapusAnggotaHapusBaris($db, 'shu_hak_audit', 'hak_id', $hakIds);
             hapusAnggotaHapusBaris($db, 'shu_pembayaran', 'shu_anggota_id', $shuAnggotaIds);
             foreach (['layanan_audit','layanan_bayar_denda','layanan_bonus','layanan_jaminan_kembali','layanan_laporan_macet','layanan_lelang','layanan_pelunasan','layanan_pembayaran','layanan_prioritas','layanan_repeat_order','pelunasan_dini','perjanjian_pinjaman','alokasi_dapin','migrasi_pembayaran','shu_hak_pinjaman'] as $tabel) {

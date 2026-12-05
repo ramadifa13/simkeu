@@ -47,7 +47,7 @@ if ($_POST) {
         $nama_lengkap = trim($_POST['nama_lengkap']);
         $alamat = trim($_POST['alamat']);
         $telepon = trim($_POST['telepon']);
-        $email = ''; // form tambah tidak memakai email
+        $email = trim((string)($_POST['email'] ?? ''));
         $tempat_lahir = trim($_POST['tempat_lahir']);
         $tanggal_lahir = tanggalAtauNull(isset($_POST['tanggal_lahir']) ? $_POST['tanggal_lahir'] : '');
         $jenis_kelamin = $_POST['jenis_kelamin'];
@@ -61,6 +61,7 @@ if ($_POST) {
         $errors = [];
         if (empty($kode_anggota)) $errors[] = "Kode anggota harus diisi";
         if (empty($nama_lengkap)) $errors[] = "Nama lengkap harus diisi";
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Format email tidak valid.';
         if (empty($ktp)) $errors[] = "No. KTP harus diisi";
         if (empty($tanggal_daftar)) $errors[] = "Tanggal daftar harus diisi";
         
@@ -195,6 +196,7 @@ if ($_POST) {
         $nama_lengkap = trim((string) ($_POST['nama_lengkap'] ?? ''));
         $alamat = trim((string) ($_POST['alamat'] ?? ''));
         $telepon = trim((string) ($_POST['telepon'] ?? ''));
+        $email = trim((string)($_POST['email'] ?? ''));
         $tempat_lahir = trim((string) ($_POST['tempat_lahir'] ?? ''));
         $tanggal_lahir = tanggalAtauNull(isset($_POST['tanggal_lahir']) ? $_POST['tanggal_lahir'] : '');
         // Data lama dapat belum memiliki jenis kelamin; gunakan pilihan awal form agar tetap dapat diperbarui.
@@ -209,6 +211,7 @@ if ($_POST) {
             layananValidasiToken();
             if ($id < 1) throw new Exception('Anggota tidak ditemukan.');
             if ($nama_lengkap === '') throw new Exception('Nama lengkap wajib diisi.');
+            if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new Exception('Format email tidak valid.');
             if (!in_array($status, ['aktif','nonaktif'], true)) throw new Exception('Status anggota tidak valid.');
             if (!in_array($jenis_kelamin, ['L','P'], true)) throw new Exception('Jenis kelamin tidak valid.');
             $db->beginTransaction();
@@ -238,11 +241,12 @@ if ($_POST) {
                 throw new Exception("No. KTP sudah terdaftar");
             }
         
-            // kode_anggota & email sengaja tidak di-UPDATE (kode tetap, email lama tidak tertimpa)
+            // Kode anggota tetap; email opsional dapat ditambah, diperbarui, atau dikosongkan.
             $query = "UPDATE anggota SET
                 nama_lengkap = :nama_lengkap,
                 alamat = :alamat,
                 telepon = :telepon,
+                email = :email,
                 tempat_lahir = :tempat_lahir,
                 tanggal_lahir = :tanggal_lahir, 
                 jenis_kelamin = :jenis_kelamin, 
@@ -260,6 +264,7 @@ if ($_POST) {
             $stmt->bindParam(':nama_lengkap', $nama_lengkap);
             $stmt->bindParam(':alamat', $alamat);
             $stmt->bindParam(':telepon', $telepon);
+            $stmt->bindParam(':email', $email);
             $stmt->bindParam(':tempat_lahir', $tempat_lahir);
             $stmt->bindParam(':tanggal_lahir', $tanggal_lahir);
             $stmt->bindParam(':jenis_kelamin', $jenis_kelamin);
@@ -506,6 +511,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                         <td>
                                             <div class="ui-members-contact">
                                                 <span class="ui-members-phone"><?php echo layananEscape($anggota['telepon'] ?: '—'); ?></span>
+                                                <?php if (!empty($anggota['email'])): ?><small class="text-muted d-block"><?php echo layananEscape($anggota['email']); ?></small><?php endif; ?>
                                                 <?php echo tombolWhatsApp($anggota['telepon'], '', ''); ?>
                                             </div>
                                         </td>
@@ -662,6 +668,11 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                     <input type="tel" name="telepon" class="form-control" placeholder="08xxxxxxxxxx">
                                 </div>
                                 <div class="col-md-6">
+                                    <label class="form-label">Email <span class="text-muted">(opsional)</span></label>
+                                    <input type="email" name="email" class="form-control" maxlength="100" autocomplete="email" placeholder="nama@email.com">
+                                    <small class="form-hint">Pengingat jatuh tempo dikirim ke email ini jika diisi.</small>
+                                </div>
+                                <div class="col-md-6">
                                     <label class="form-label">No. Rekening Bank</label>
                                     <input type="text" name="rekening_bank" class="form-control" placeholder="Nomor rekening bank">
                                 </div>
@@ -771,6 +782,11 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                 <div class="col-md-6">
                                     <label class="form-label">Telepon</label>
                                     <input type="text" name="telepon" id="edit_telepon" class="form-control">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Email <span class="text-muted">(opsional)</span></label>
+                                    <input type="email" name="email" id="edit_email" class="form-control" maxlength="100" autocomplete="email" placeholder="nama@email.com">
+                                    <small class="form-hint">Pengingat jatuh tempo dikirim ke email ini jika diisi.</small>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label">No. Rekening Bank</label>
@@ -910,6 +926,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                     document.getElementById('edit_nama').value = button.getAttribute('data-nama') || '';
                     document.getElementById('edit_alamat').value = button.getAttribute('data-alamat') || '';
                     document.getElementById('edit_telepon').value = button.getAttribute('data-telepon') || '';
+                    document.getElementById('edit_email').value = button.getAttribute('data-email') || '';
                     document.getElementById('edit_tempat_lahir').value = button.getAttribute('data-tempat_lahir') || '';
                     document.getElementById('edit_tanggal_lahir').value = button.getAttribute('data-tanggal_lahir') || '';
                     var jenisKelamin = button.getAttribute('data-jenis_kelamin');
