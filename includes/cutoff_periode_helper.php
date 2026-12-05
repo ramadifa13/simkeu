@@ -37,17 +37,30 @@ function cutoffPeriodeKirimMingguan(PDO $db,string $sabtu,int $tellerId,string $
     $q=$db->prepare("SELECT tanggal,status,saldo_awal,total_masuk,transfer_non_tunai,total_keluar,saldo_fisik,ringkasan_json FROM teller_cutoff_harian WHERE tanggal BETWEEN ? AND ? ORDER BY tanggal,id");
     $q->execute([$period['mulai'],$period['selesai']]);$daily=$q->fetchAll(PDO::FETCH_ASSOC);
     if(!$daily)throw new RuntimeException('Belum ada Cut Off Harian pada periode ini.');
-    $missing=$db->prepare("SELECT COUNT(*) FROM (
+    $surplusUnion=cutoffHarianSurplusSchemaAda($db)
+        ? " UNION SELECT s.tanggal FROM kas_setoran_surplus s WHERE s.tanggal BETWEEN ? AND ? AND s.status='tercatat'"
+        : '';
+    $missing=$db->prepare("SELECT aktivitas.tanggal,c.status FROM (
         SELECT DISTINCT DATE(k.tanggal) AS tanggal FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id
         WHERE DATE(k.tanggal) BETWEEN ? AND ? AND sa.id IS NULL AND k.jumlah>0 AND COALESCE(k.keterangan,'') NOT LIKE '%DIBATALKAN%'
         UNION
         SELECT DISTINCT p.tanggal_pencairan AS tanggal FROM pinjaman p
-        WHERE p.tanggal_pencairan BETWEEN ? AND ? AND p.status IN ('aktif','lunas','macet','reschedule')
-    ) aktivitas LEFT JOIN teller_cutoff_harian c ON c.tanggal=aktivitas.tanggal AND c.status='diterima' WHERE c.id IS NULL");
-    $missing->execute([$period['mulai'],$period['selesai'],$period['mulai'],$period['selesai']]);
-    if((int)$missing->fetchColumn()>0)throw new RuntimeException('Masih ada hari dengan transaksi/pencairan yang belum memiliki Cut Off Harian disetujui.');
+        WHERE p.tanggal_pencairan BETWEEN ? AND ? AND p.status IN ('aktif','lunas','macet','reschedule')".$surplusUnion."
+    ) aktivitas LEFT JOIN teller_cutoff_harian c ON c.tanggal=aktivitas.tanggal
+    WHERE c.id IS NULL OR c.status<>'diterima' ORDER BY aktivitas.tanggal");
+    $missingParams=[$period['mulai'],$period['selesai'],$period['mulai'],$period['selesai']];
+    if($surplusUnion!=='')array_push($missingParams,$period['mulai'],$period['selesai']);
+    $missing->execute($missingParams);$missingDays=$missing->fetchAll(PDO::FETCH_ASSOC);
+    if($missingDays){
+        $details=[];
+        foreach($missingDays as $day){
+            $status=$day['status']===null?'belum dibuat':($day['status']==='ditolak'?'ditolak, perlu dikirim ulang':'belum disetujui');
+            $details[]=cutoffHarianNamaTanggal((string)$day['tanggal']).' ('.$status.')';
+        }
+        throw new RuntimeException('Cut Off Mingguan belum bisa dikirim. Aktivitas pada tanggal berikut belum tercakup Cut Off Harian yang disetujui: '.implode('; ',$details).'.');
+    }
     $saturday=null;$in=0.0;$transfer=0.0;$out=0.0;
-    foreach($daily as $row){if($row['status']!=='diterima')throw new RuntimeException('Semua Cut Off Harian yang tercatat harus disetujui Admin terlebih dahulu.');$in+=(float)$row['total_masuk'];$transfer+=(float)$row['transfer_non_tunai'];$out+=(float)$row['total_keluar'];if($row['tanggal']===$sabtu)$saturday=$row;}
+    foreach($daily as $row){if($row['status']!=='diterima')throw new RuntimeException('Cut Off Harian '.cutoffHarianNamaTanggal((string)$row['tanggal']).' berstatus '.strtoupper((string)$row['status']).'. Minta Admin menyetujui Cut Off tersebut terlebih dahulu.');$in+=(float)$row['total_masuk'];$transfer+=(float)$row['transfer_non_tunai'];$out+=(float)$row['total_keluar'];if($row['tanggal']===$sabtu)$saturday=$row;}
     if(!$saturday)throw new RuntimeException('Cut Off Harian untuk hari Sabtu wajib ada dan disetujui Admin.');
     $existing=cutoffPeriodeAmbilMingguan($db,$sabtu);
     if($existing&&$existing['status']!=='ditolak')throw new RuntimeException('Rekap mingguan ini sudah dikirim atau disetujui dan tidak dapat diubah.');
