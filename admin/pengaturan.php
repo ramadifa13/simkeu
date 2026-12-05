@@ -38,23 +38,25 @@ if ($_POST && isset($_POST['update_koperasi'])) {
     $nama = $_POST['nama'];
     $alamat = $_POST['alamat'];
     $telepon = $_POST['telepon'];
+    $nomor_badan_hukum = trim((string)($_POST['nomor_badan_hukum'] ?? ''));
     $email = $_POST['email'];
     $rekening_bank = $_POST['rekening_bank'];
     
     try {
         // Semua halaman membaca baris profil kanonis ID 1. Pastikan simpan
         // profil selalu memperbarui/menyediakan baris tersebut.
-        $update_query = "INSERT INTO koperasi (id, nama, alamat, telepon, email, rekening_bank)
-                         VALUES (1, :nama, :alamat, :telepon, :email, :rekening_bank)
+        $update_query = "INSERT INTO koperasi (id, nama, alamat, telepon, nomor_badan_hukum, email, rekening_bank)
+                         VALUES (1, :nama, :alamat, :telepon, :nomor_badan_hukum, :email, :rekening_bank)
                          ON DUPLICATE KEY UPDATE
                            nama = VALUES(nama), alamat = VALUES(alamat),
                            telepon = VALUES(telepon), email = VALUES(email),
-                           rekening_bank = VALUES(rekening_bank)";
+                           nomor_badan_hukum = VALUES(nomor_badan_hukum), rekening_bank = VALUES(rekening_bank)";
         $stmt = $db->prepare($update_query);
         
         $stmt->bindParam(':nama', $nama);
         $stmt->bindParam(':alamat', $alamat);
         $stmt->bindParam(':telepon', $telepon);
+        $stmt->bindParam(':nomor_badan_hukum', $nomor_badan_hukum);
         $stmt->bindParam(':email', $email);
         $stmt->bindParam(':rekening_bank', $rekening_bank);
         $stmt->execute();
@@ -230,6 +232,7 @@ if (!$koperasi) {
         'nama' => APP_NAME,
         'alamat' => '',
         'telepon' => '',
+        'nomor_badan_hukum' => '',
         'email' => '',
         'rekening_bank' => '',
         'logo' => null,
@@ -319,6 +322,10 @@ $logoPdfAda = !empty($koperasi['logo_pdf']) && is_file($logoPdfPath);
                                         <div class="ui-set-field">
                                             <label class="form-label" for="kop_telp">Telepon</label>
                                             <input type="text" id="kop_telp" name="telepon" class="form-control" value="<?php echo htmlspecialchars($koperasi['telepon']); ?>">
+                                        </div>
+                                        <div class="ui-set-field">
+                                            <label class="form-label" for="kop_legal">No. Badan Hukum / Izin Usaha</label>
+                                            <input type="text" id="kop_legal" name="nomor_badan_hukum" class="form-control" maxlength="150" value="<?php echo htmlspecialchars($koperasi['nomor_badan_hukum'] ?? ''); ?>">
                                         </div>
                                         <div class="ui-set-field ui-set-field-full">
                                             <label class="form-label" for="kop_alamat">Alamat</label>

@@ -41,6 +41,7 @@ if (!function_exists('dashboardLoadStaffDataDefaults')) {
             'stat_anggota' => ['total' => 0, 'aktif' => 0, 'nonaktif' => 0, 'daftar_hari_ini' => 0],
             'simpanan_per_jenis' => [],
             'total_simpanan' => 0,
+            'dashboard_finance' => ['saldo_awal' => 7000000, 'piutang_pokok' => 0, 'total_bunga' => 0, 'bunga_agt' => 0, 'bunga_agtj' => 0, 'bank_transfer' => 0, 'total_aset' => 0, 'shu' => 0, 'pencairan_hari_ini' => 0, 'pencairan_hari_ini_persen' => 0, 'series' => []],
             'stat_kas' => ['total_masuk' => 0, 'total_keluar' => 0, 'saldo' => 0, 'total_setoran' => 0, 'total_angsuran' => 0, 'total_waserda' => 0, 'total_penarikan' => 0, 'total_pencairan' => 0],
             'waserda_stats' => ['total_transaksi' => 0, 'total_nominal' => 0],
             'waserda_hari_ini' => ['total' => 0, 'total_nominal' => 0],
@@ -595,6 +596,59 @@ if (!function_exists('dashboardLoadStaffData')) {
         ];
         $pinjamanStats['total_sisa'] = $sisaPokok + $sisaBunga;
 
+        // KPI keuangan dashboard Admin; saldo kas tetap snapshot Cut Off yang disetujui.
+        $finance = [
+            'saldo_awal' => 7000000.0, 'piutang_pokok' => $sisaPokok,
+            'total_bunga' => 0.0, 'bunga_agt' => 0.0, 'bunga_agtj' => 0.0,
+            'bank_transfer' => 0.0, 'total_aset' => 0.0, 'shu' => 0.0,
+            'pencairan_hari_ini' => 0.0, 'pencairan_hari_ini_persen' => 0.0,
+            'series' => [],
+        ];
+        if ($isAdmin) {
+            try {
+                $opening = dashboardFetchRow($db, 'SELECT nominal FROM kas_saldo_awal ORDER BY tanggal_efektif DESC,id DESC LIMIT 1');
+                if ($opening) $finance['saldo_awal'] = (float)$opening['nominal'];
+            } catch (Throwable $e) { /* Saldo awal kas belum dimigrasikan. */ }
+            $finance['pencairan_hari_ini'] = (float)dashboardFetchScalar($db, 'SELECT COALESCE(SUM(jumlah_pinjaman),0) FROM pinjaman WHERE DATE(tanggal_pencairan)=?', [$today]);
+            $finance['pencairan_hari_ini_persen'] = $totalPencairan > 0 ? round($finance['pencairan_hari_ini'] / $totalPencairan * 100, 1) : 0.0;
+            $finance['piutang_pokok'] = (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(sisa_pokok),0) FROM pinjaman WHERE status IN ('aktif','macet') AND sisa_pokok>0");
+            try {
+                $interest = dashboardFetchRow($db, "SELECT
+                    COALESCE(SUM(CASE WHEN COALESCE(jp.memerlukan_jaminan,0)=0 THEN a.bunga ELSE 0 END),0) AS agt,
+                    COALESCE(SUM(CASE WHEN COALESCE(jp.memerlukan_jaminan,0)=1 THEN a.bunga ELSE 0 END),0) AS agtj
+                    FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id
+                    JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id
+                    WHERE a.status='lunas' AND a.tanggal_bayar IS NOT NULL");
+                $finance['bunga_agt'] = (float)($interest['agt'] ?? 0);
+                $finance['bunga_agtj'] = (float)($interest['agtj'] ?? 0);
+                $finance['total_bunga'] = $finance['bunga_agt'] + $finance['bunga_agtj'];
+            } catch (Throwable $e) { /* Skema produk lama dapat belum menyimpan atribut jaminan. */ }
+            try {
+                $finance['bank_transfer'] = (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(jumlah),0) FROM layanan_pembayaran WHERE jenis='angsuran' AND metode='transfer' AND dibatalkan_at IS NULL");
+            } catch (Throwable $e) { /* Fitur layanan belum dimigrasikan. */ }
+            try {
+                $finance['total_aset'] = (float)dashboardFetchScalar($db, "SELECT total_aset FROM closing_laporan_keuangan WHERE status='terkunci' ORDER BY bulan DESC LIMIT 1");
+            } catch (Throwable $e) { /* Belum ada closing bulanan terkunci. */ }
+            try {
+                $finance['shu'] = (float)dashboardFetchScalar($db, 'SELECT COALESCE(SUM(jumlah),0) FROM shu_hak_pinjaman');
+            } catch (Throwable $e) { /* Belum ada data SHU. */ }
+            $months = [];
+            for ($i = 5; $i >= 0; $i--) $months[] = date('Y-m', strtotime("first day of -$i month"));
+            foreach ($months as $month) {
+                $start = $month . '-01'; $end = date('Y-m-t', strtotime($start));
+                $finance['series'][] = [
+                    'label' => dashboardLabelBulan($month),
+                    'pencairan' => (float)dashboardFetchScalar($db, 'SELECT COALESCE(SUM(jumlah_pinjaman),0) FROM pinjaman WHERE tanggal_pencairan>=? AND tanggal_pencairan<?', [$start, date('Y-m-d', strtotime($end . ' +1 day'))]),
+                    'bunga' => (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(bunga),0) FROM angsuran WHERE status='lunas' AND tanggal_bayar>=? AND tanggal_bayar<?", [$start, date('Y-m-d', strtotime($end . ' +1 day'))]),
+                    'transfer' => (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(jumlah),0) FROM layanan_pembayaran WHERE jenis='angsuran' AND metode='transfer' AND dibatalkan_at IS NULL AND created_at>=? AND created_at<?", [$start, date('Y-m-d', strtotime($end . ' +1 day'))]),
+                    'simpanan' => (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(CASE WHEN t.jenis_transaksi='setoran' THEN t.jumlah ELSE -t.jumlah END),0) FROM transaksi t JOIN jenis_simpanan j ON j.id=t.jenis_simpanan_id WHERE j.kode_jenis NOT IN ('ANG','BONUS','SHU') AND t.tanggal_transaksi>=? AND t.tanggal_transaksi<?", [$start, date('Y-m-d', strtotime($end . ' +1 day'))]),
+                    'aset' => (float)dashboardFetchScalar($db, "SELECT COALESCE(MAX(total_aset),0) FROM closing_laporan_keuangan WHERE status='terkunci' AND bulan=?", [$month]),
+                    'shu' => (float)dashboardFetchScalar($db, 'SELECT COALESCE(SUM(jumlah),0) FROM shu_hak_pinjaman WHERE created_at>=? AND created_at<?', [$start, date('Y-m-d', strtotime($end . ' +1 day'))]),
+                    'saldo_kas' => (float)dashboardFetchScalar($db, "SELECT COALESCE(saldo_fisik,0) FROM teller_cutoff_harian WHERE status='diterima' AND tanggal>=? AND tanggal<=? ORDER BY tanggal DESC,id DESC LIMIT 1", [$start, $end]),
+                ];
+            }
+        }
+
         $angsuranStats = dashboardFetchRow($db, "SELECT
             COUNT(*) AS total_transaksi,
             COALESCE(SUM(jumlah_angsuran + COALESCE(denda,0)),0) AS total_nominal,
@@ -708,6 +762,7 @@ if (!function_exists('dashboardLoadStaffData')) {
             'stat_anggota' => $statAnggota,
             'simpanan_per_jenis' => $simpananPerJenis,
             'total_simpanan' => $totalSimpanan,
+            'dashboard_finance' => $finance,
             'stat_kas' => $statKas,
             'waserda_stats' => $waserdaStats,
             'waserda_hari_ini' => $waserdaHariIni,

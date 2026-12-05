@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/bootstrap.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../tcpdf/tcpdf.php';
 require_once __DIR__ . '/../includes/cutoff_harian_helper.php';
+require_once __DIR__ . '/../includes/closing_metrics_helper.php';
 if (!isLoggedIn() || !isAdmin()) {
     http_response_code(403);
     exit('Akses ditolak.');
@@ -13,6 +14,7 @@ if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulan)) {
     http_response_code(400);
     exit('Periode tidak valid.');
 }
+$closingMetrics = closingHitungMetrikBulanan($db, $bulan);
 $contoh = $_SERVER['REQUEST_METHOD'] === 'GET' && (string)($_GET['contoh'] ?? '') === '1';
 $cutoffKasBulanan = null;
 $cutoffKasMingguan = [];
@@ -114,16 +116,11 @@ if ($contoh) {
             }
             $data['transfer'] = (float)($cutoffKasBulanan['transfer_non_tunai'] ?? 0);
         }
-        $qBunga = $db->prepare("SELECT jp.memerlukan_jaminan,COALESCE(SUM(a.bunga),0) total_bunga FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE a.status='lunas' AND a.tanggal_bayar>=? AND a.tanggal_bayar<? GROUP BY jp.memerlukan_jaminan");
-        $qBunga->execute([$awalBulan,date('Y-m-d',strtotime($akhirBulan.' +1 day'))]);
-        $bungaDiterima=['agt'=>0.0,'agtj'=>0.0];
-        foreach($qBunga->fetchAll(PDO::FETCH_ASSOC) as $row){if(!empty($row['memerlukan_jaminan']))$bungaDiterima['agtj']=(float)$row['total_bunga'];else $bungaDiterima['agt']=(float)$row['total_bunga'];}
-        $data['pendapatan_jasa']=$bungaDiterima['agt']+$bungaDiterima['agtj'];
-        $qPiutangBunga=$db->prepare("SELECT jp.memerlukan_jaminan,COALESCE(SUM(a.bunga),0) total_bunga FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE a.status<>'lunas' AND a.tanggal_jatuh_tempo<=? GROUP BY jp.memerlukan_jaminan");
-        $qPiutangBunga->execute([$akhirBulan]);
-        foreach($qPiutangBunga->fetchAll(PDO::FETCH_ASSOC) as $row){if(!empty($row['memerlukan_jaminan']))$data['bunga_agtj']=(float)$row['total_bunga'];else $data['bunga_agt']=(float)$row['total_bunga'];}
-        $qPiutang=$db->query("SELECT jp.memerlukan_jaminan,COALESCE(SUM(p.sisa_pokok),0) total_pokok FROM pinjaman p JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE p.status IN ('aktif','macet','reschedule') GROUP BY jp.memerlukan_jaminan");
-        foreach($qPiutang->fetchAll(PDO::FETCH_ASSOC) as $row){if(!empty($row['memerlukan_jaminan']))$data['piutang_agtj']=(float)$row['total_pokok'];else $data['piutang_agt']=(float)$row['total_pokok'];}
+        $data['piutang_agt']=$closingMetrics['pokok']['agt'];
+        $data['piutang_agtj']=$closingMetrics['pokok']['agtj'];
+        $data['bunga_agt']=$closingMetrics['bunga_sisa']['agt'];
+        $data['bunga_agtj']=$closingMetrics['bunga_sisa']['agtj'];
+        $data['pendapatan_jasa']=$closingMetrics['bunga_masuk'];
         $qSimpanan=$db->prepare("SELECT js.id,js.nama_jenis,COALESCE(SUM(CASE WHEN t.jenis_transaksi='setoran' THEN t.jumlah WHEN t.jenis_transaksi='penarikan' THEN -t.jumlah ELSE 0 END),0) nominal FROM jenis_simpanan js LEFT JOIN transaksi t ON t.jenis_simpanan_id=js.id AND t.tanggal_transaksi>=? AND t.tanggal_transaksi<? AND t.jenis_transaksi IN ('setoran','penarikan') AND COALESCE(t.keterangan,'') NOT LIKE '%DIBATALKAN%' WHERE js.kode_jenis NOT IN ('ANG','BONUS','SHU') GROUP BY js.id,js.nama_jenis ORDER BY js.nama_jenis");
         $qSimpanan->execute([$awalBulan,date('Y-m-d',strtotime($akhirBulan.' +1 day'))]);
         $data['simpanan_per_jenis']=array_map(static fn($row)=>['id'=>(int)$row['id'],'nama'=>(string)$row['nama_jenis'],'nominal'=>(float)$row['nominal']],$qSimpanan->fetchAll(PDO::FETCH_ASSOC));
@@ -139,6 +136,13 @@ if ($contoh) {
     }
 }
 $data = array_merge(array_fill_keys(array_merge(array_keys($fields), array_keys($ratios)), 0.0), $data);
+if (!$record || ($record['status'] ?? '') !== 'terkunci') {
+    $data['piutang_agt']=$closingMetrics['pokok']['agt'];
+    $data['piutang_agtj']=$closingMetrics['pokok']['agtj'];
+    $data['bunga_agt']=$closingMetrics['bunga_sisa']['agt'];
+    $data['bunga_agtj']=$closingMetrics['bunga_sisa']['agtj'];
+    $data['pendapatan_jasa']=$closingMetrics['bunga_masuk'];
+}
 if ((float)$data['transfer']===0.0 && isset($data['bank_bri'])) $data['transfer']=(float)$data['bank_bri'];
 if ((float)$data['bunga_agt']===0.0 && isset($data['bunga'])) $data['bunga_agt']=(float)$data['bunga'];
 if (empty($data['simpanan_per_jenis'])) {
@@ -147,6 +151,9 @@ if (empty($data['simpanan_per_jenis'])) {
         if ((float)($data[$oldKey]??0)!==0.0) $data['simpanan_per_jenis'][]=['nama'=>$name,'nominal'=>(float)$data[$oldKey]];
     }
 }
+$metricsForReport = ($record && ($record['status'] ?? '') === 'terkunci' && is_array($data['catatan_transparan'] ?? null))
+    ? array_replace($closingMetrics, $data['catatan_transparan'])
+    : $closingMetrics;
 $asetKeys = ['kas_minggu_1','kas_minggu_2','kas_minggu_3','kas_minggu_4','kas_minggu_5','transfer','piutang_agt','piutang_agtj','bunga_agt','bunga_agtj','inventaris'];
 $liabilitasKeys = ['hutang_usaha','shu_belum_dibagi','cadangan_dana'];
 $simpananRows = is_array($data['simpanan_per_jenis'] ?? null) ? $data['simpanan_per_jenis'] : [];
@@ -160,8 +167,8 @@ $totalBiaya = $biayaOperasional+$biayaNonOperasional;
 $labaBersih = (float)$data['pendapatan_jasa']-$totalBiaya;
 $selisih = $totalAset-$totalLiabilitas;
 $tanggal = date('d/m/Y');
-$q = $db->query('SELECT nama,alamat FROM koperasi WHERE id=1');
-$koperasi = $q->fetch(PDO::FETCH_ASSOC) ?: ['nama'=>APP_NAME,'alamat'=>''];
+$q = $db->query('SELECT nama,alamat,telepon,nomor_badan_hukum FROM koperasi WHERE id=1');
+$koperasi = $q->fetch(PDO::FETCH_ASSOC) ?: ['nama'=>APP_NAME,'alamat'=>'','telepon'=>'','nomor_badan_hukum'=>''];
 
 $pdf = new TCPDF('P','mm','A4',true,'UTF-8',false);
 $pdf->SetCreator(APP_NAME);
@@ -172,18 +179,23 @@ $pdf->AddPage();
 $contentW=194;
 $coopName=trim((string)($koperasi['nama']??''))?:APP_NAME;
 $coopAddress=trim((string)($koperasi['alamat']??''));
+$coopLegal=trim((string)($koperasi['nomor_badan_hukum']??''));
+$coopPhone=trim((string)($koperasi['telepon']??''));
 $pdf->SetFillColor(5,72,52);
-$pdf->Rect(0,0,210,34,'F');
+$pdf->Rect(0,0,210,37,'F');
 $pdf->SetTextColor(255,255,255);
 $pdf->SetXY(11,4);
 $pdf->SetFont('helvetica','B',15);
 $pdf->Cell(188,8,$coopName,0,1,'L');
-$pdf->SetX(11);$pdf->SetFont('helvetica','',8);
+$pdf->SetX(11);$pdf->SetTextColor(255,220,70);$pdf->SetFont('helvetica','',8);
 $pdf->Cell(188,5,$coopAddress,0,1,'L');
+$pdf->SetX(11);$pdf->SetTextColor(255,255,255);$pdf->SetFont('helvetica','',8);
+$legalLine=trim(($coopLegal!==''?'No. Badan Hukum / Izin Usaha: '.$coopLegal:'').($coopLegal!==''&&$coopPhone!==''?'  |  ':'').($coopPhone!==''?'Telp. '.$coopPhone:''));
+$pdf->Cell(188,5,$legalLine,0,1,'L');
 $pdf->SetX(11);$pdf->SetFont('helvetica','B',12);
-$pdf->Cell(188,8,'LAPORAN CLOSING BULANAN',0,1,'L');
+$pdf->Cell(188,8,'LAPORAN CLOSING',0,1,'L');
 $pdf->SetTextColor(30,40,35);
-$pdf->SetY(36);
+$pdf->SetY(39);
 $pdf->SetFillColor(255,244,184);
 $pdf->SetFont('helvetica','B',9);
 $balanceText=abs($selisih)<=0.01?'BALANCE':'SELISIH '.formatRupiah(abs($selisih));
@@ -214,15 +226,25 @@ $liabilitasRows=[];foreach($simpananRows as $row)$liabilitasRows[]=[(string)($ro
 foreach($liabilitasKeys as $key)$liabilitasRows[]=[$fields[$key],(float)$data[$key]];
 $sectionTitle($pdf,'B. KEWAJIBAN + MODAL',$contentW);$rowsTable($pdf,$liabilitasRows,$contentW,true,'TOTAL KEWAJIBAN + MODAL',$totalLiabilitas);
 $pdf->Ln(2);$pdf->SetFillColor(255,244,184);$pdf->SetTextColor(20,30,25);$pdf->SetFont('helvetica','B',9);
-$pdf->Cell(152,8,'CEK BALANCE: ASET = KEWAJIBAN + MODAL',0,0,'L',true);
+$pdf->Cell(152,8,'CEK BALANCE : ASET = KEWAJIBAN + MODAL - BALANCE',0,0,'L',true);
 $pdf->Cell(42,8,formatRupiah(abs($selisih)).(abs($selisih)<=0.01?' - BALANCE':' - SELISIH'),0,1,'R',true);
 $opKeys=['biaya_gaji','biaya_administrasi','biaya_perlengkapan','biaya_sewa'];$opRows=[];foreach($opKeys as $key)$opRows[]=[$fields[$key],(float)$data[$key]];
 $sectionTitle($pdf,'C. PENGELUARAN OPERASIONAL',$contentW);$rowsTable($pdf,$opRows,$contentW,true,'TOTAL BIAYA OPERASIONAL',$biayaOperasional);
 $sectionTitle($pdf,'PENGELUARAN NON OPERASIONAL',$contentW);$rowsTable($pdf,[[$fields['biaya_penyusutan'],(float)$data['biaya_penyusutan']]],$contentW,true,'TOTAL BIAYA NON OPERASIONAL',$biayaNonOperasional);
+$sectionTitle($pdf,'CATATAN / RINCIAN TRANSAKSI BULAN '.$bulan,$contentW);
+$notes=[
+    ['Piutang lancar',formatRupiah($metricsForReport['pokok']['lancar']).' · '.$metricsForReport['pokok']['pinjaman_lancar'].' pinjaman tanpa angsuran lewat jatuh tempo, '.number_format($metricsForReport['pokok']['persen_lancar'],2,',','.').'% sisa pokok'],
+    ['Menunggak',formatRupiah($metricsForReport['pokok']['menunggak']).' · '.$metricsForReport['pokok']['pinjaman_menunggak'].' pinjaman memiliki angsuran lewat jatuh tempo, '.number_format($metricsForReport['pokok']['persen_menunggak'],2,',','.').'% sisa pokok'],
+    ['Denda diterima bulan ini',formatRupiah($metricsForReport['denda_masuk']).' · '.$metricsForReport['transaksi_denda'].' transaksi dari '.$metricsForReport['nasabah_denda'].' nasabah'],
+    ['Simpanan bulan ini','Setoran '.formatRupiah($metricsForReport['simpanan_setoran']).' - penarikan '.formatRupiah($metricsForReport['simpanan_penarikan']).' = neto '.formatRupiah($metricsForReport['simpanan_neto']).' · '.$metricsForReport['anggota_simpanan'].' anggota / '.$metricsForReport['transaksi_simpanan'].' transaksi'],
+    ['Bunga diterima bulan ini',formatRupiah($metricsForReport['bunga_masuk']).' · '.$metricsForReport['transaksi_bunga'].' pembayaran dari '.$metricsForReport['nasabah_bunga'].' nasabah'],
+];
+$pdf->SetFillColor(5,72,52);$pdf->SetTextColor(255,255,255);$pdf->SetFont('helvetica','B',8);
+$pdf->Cell(58,7,'KETERANGAN',0,0,'L',true);$pdf->Cell(136,7,'DASAR / HASIL PERIODE',0,1,'L',true);
+$pdf->SetTextColor(25,35,30);$pdf->SetFont('helvetica','',7.5);
+foreach($notes as $note){$pdf->Cell(58,7,$note[0],0,0,'L');$pdf->MultiCell(136,7,$note[1],0,'L',false,1);}
 $sectionTitle($pdf,'D. RINGKASAN BULAN INI',$contentW);
 $rowsTable($pdf,[[$fields['pendapatan_jasa'],(float)$data['pendapatan_jasa']],['Biaya operasional + non operasional',$totalBiaya],['Laba Bersih Bulan Ini',$labaBersih]],$contentW);
-$pdf->Ln(2);$pdf->SetFont('helvetica','B',9);$pdf->Cell($contentW,6,'CATATAN / RASIO',0,1,'L');$pdf->SetFont('helvetica','',8);
-foreach($ratios as $key=>$label)$pdf->Cell($contentW,5,$label.': '.number_format((float)$data[$key],2,',','.').'%',0,1,'L');
 
 if($cutoffKasBulanan){
     $sectionTitle($pdf,'REKAP CUT OFF MINGGUAN TELLER - STATUS '.strtoupper((string)$cutoffKasBulanan['status']),$contentW);

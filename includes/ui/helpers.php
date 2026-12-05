@@ -369,7 +369,12 @@ if (!function_exists('ui_stat_grid')) {
                 echo '<small class="text-muted">' . $hint . '</small>';
             }
             echo '</div>';
-            echo '<span class="stat-icon" aria-hidden="true"><i class="' . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . '"></i></span>';
+            if (!empty($kpi['detail']) && is_array($kpi['detail'])) {
+                $detailJson = htmlspecialchars((string)json_encode($kpi['detail'], JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_TAG | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8');
+                echo '<button type="button" class="stat-icon stat-icon-action" data-dashboard-detail="' . $detailJson . '" aria-label="Lihat rincian ' . $label . '"><i class="' . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . '" aria-hidden="true"></i></button>';
+            } else {
+                echo '<span class="stat-icon" aria-hidden="true"><i class="' . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . '"></i></span>';
+            }
             echo '</div></div>';
         }
         echo '</div>';

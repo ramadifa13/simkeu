@@ -41,15 +41,34 @@ $labaHint = trim(
     . (!empty($laba['terkunci']) ? ' · terkunci' : ' · belum dikunci')
     . ' · Laba ' . formatRupiah((float)($laba['total_bunga'] ?? 0))
 );
+$finance = $d['dashboard_finance'] ?? [];
+$simpananDetail = array_map(static function (array $row): array {
+    return ['label' => (string)$row['nama_jenis'], 'value' => formatRupiah((float)$row['total_saldo']), 'note' => number_format((int)$row['jumlah_anggota']) . ' anggota'];
+}, $d['simpanan_per_jenis'] ?? []);
+$pencairanDetail = [
+    ['label' => 'Pencairan pokok hari ini', 'value' => formatRupiah((float)($finance['pencairan_hari_ini'] ?? 0))],
+    ['label' => 'Porsi dari total pencairan', 'value' => number_format((float)($finance['pencairan_hari_ini_persen'] ?? 0), 1, ',', '.') . '%'],
+    ['label' => 'Total pokok dicairkan', 'value' => formatRupiah((float)($d['pinjaman_stats']['total_nominal'] ?? 0))],
+];
+$bungaDetail = [
+    ['label' => 'Bunga AGT', 'value' => formatRupiah((float)($finance['bunga_agt'] ?? 0)), 'note' => number_format((float)($finance['total_bunga'] ?? 0) > 0 ? (float)$finance['bunga_agt'] / (float)$finance['total_bunga'] * 100 : 0, 1, ',', '.') . '%'],
+    ['label' => 'Bunga AGTJ', 'value' => formatRupiah((float)($finance['bunga_agtj'] ?? 0)), 'note' => number_format((float)($finance['total_bunga'] ?? 0) > 0 ? (float)$finance['bunga_agtj'] / (float)$finance['total_bunga'] * 100 : 0, 1, ',', '.') . '%'],
+];
 
 $primaryKpis = $isAdmin
     ? [
         ['label' => 'Anggota', 'value' => number_format((int)$d['stat_anggota']['total']), 'countup' => (int)$d['stat_anggota']['total'], 'hint' => (int)$d['stat_anggota']['aktif'] . ' aktif', 'icon' => 'ti ti-users', 'tone' => 'primary'],
-        ['label' => 'Simpanan', 'value' => formatRupiah($d['total_simpanan']), 'countup' => (float)$d['total_simpanan'], 'countup_prefix' => 'Rp ', 'hint' => 'Saldo real', 'icon' => 'ti ti-pig-money', 'tone' => 'success'],
+        ['label' => 'Total Simpanan', 'value' => formatRupiah($d['total_simpanan']), 'countup' => (float)$d['total_simpanan'], 'countup_prefix' => 'Rp ', 'hint' => 'Saldo per kategori', 'icon' => 'ti ti-pig-money', 'tone' => 'success', 'detail' => ['title' => 'Rincian Total Simpanan', 'items' => $simpananDetail]],
         ['label' => 'Setoran hari ini', 'value' => formatRupiah($d['setoran_hari_ini']['total_setoran']), 'countup' => (float)$d['setoran_hari_ini']['total_setoran'], 'countup_prefix' => 'Rp ', 'hint' => $setoranHariIniHint, 'icon' => 'ti ti-cash-banknote', 'tone' => 'success'],
-        ['label' => 'Pinjaman cair', 'value' => formatRupiah($d['pinjaman_stats']['total_nominal']), 'countup' => (float)$d['pinjaman_stats']['total_nominal'], 'countup_prefix' => 'Rp ', 'hint' => (int)$d['pinjaman_stats']['aktif'] . ' aktif', 'icon' => 'ti ti-cash', 'tone' => 'danger'],
+        ['label' => 'Total Pencairan', 'value' => formatRupiah($d['pinjaman_stats']['total_nominal']), 'countup' => (float)$d['pinjaman_stats']['total_nominal'], 'countup_prefix' => 'Rp ', 'hint' => 'Pokok pinjaman dicairkan', 'icon' => 'ti ti-cash', 'tone' => 'danger', 'detail' => ['title' => 'Rincian Pencairan', 'items' => $pencairanDetail]],
         ['label' => 'Sisa tagihan', 'value' => formatRupiah($d['pinjaman_stats']['total_sisa']), 'countup' => (float)$d['pinjaman_stats']['total_sisa'], 'countup_prefix' => 'Rp ', 'hint' => 'Pokok + bunga', 'icon' => 'ti ti-hourglass', 'tone' => 'warning'],
-        ['label' => 'Saldo kas', 'value' => formatRupiah($d['stat_kas']['saldo']), 'countup' => (float)$d['stat_kas']['saldo'], 'countup_prefix' => 'Rp ', 'hint' => $isAdmin ? 'Saldo acuan disahkan' : 'Tersedia', 'icon' => 'ti ti-wallet', 'tone' => 'info'],
+        ['label' => 'Saldo Kas', 'value' => formatRupiah($d['stat_kas']['saldo']), 'countup' => (float)$d['stat_kas']['saldo'], 'countup_prefix' => 'Rp ', 'hint' => $isAdmin ? 'Snapshot Cut Off disetujui' : 'Tersedia', 'icon' => 'ti ti-wallet', 'tone' => 'info'],
+        ['label' => 'Piutang', 'value' => formatRupiah((float)($finance['piutang_pokok'] ?? 0)), 'countup' => (float)($finance['piutang_pokok'] ?? 0), 'countup_prefix' => 'Rp ', 'hint' => 'Sisa pokok pinjaman'],
+        ['label' => 'Saldo Awal', 'value' => formatRupiah((float)($finance['saldo_awal'] ?? 7000000)), 'countup' => (float)($finance['saldo_awal'] ?? 7000000), 'countup_prefix' => 'Rp ', 'hint' => 'Patokan modal kas', 'icon' => 'ti ti-coin', 'tone' => 'primary'],
+        ['label' => 'Total Bunga', 'value' => formatRupiah((float)($finance['total_bunga'] ?? 0)), 'countup' => (float)($finance['total_bunga'] ?? 0), 'countup_prefix' => 'Rp ', 'hint' => 'Bunga angsuran lunas', 'icon' => 'ti ti-percentage', 'tone' => 'success', 'detail' => ['title' => 'Rincian Total Bunga', 'items' => $bungaDetail]],
+        ['label' => 'Bank', 'value' => formatRupiah((float)($finance['bank_transfer'] ?? 0)), 'countup' => (float)($finance['bank_transfer'] ?? 0), 'countup_prefix' => 'Rp ', 'hint' => 'Angsuran melalui transfer', 'icon' => 'ti ti-building-bank', 'tone' => 'info'],
+        ['label' => 'Total Aset', 'value' => formatRupiah((float)($finance['total_aset'] ?? 0)), 'countup' => (float)($finance['total_aset'] ?? 0), 'countup_prefix' => 'Rp ', 'hint' => 'Closing bulanan terkunci', 'icon' => 'ti ti-chart-pie', 'tone' => 'primary'],
+        ['label' => 'Total SHU', 'value' => formatRupiah((float)($finance['shu'] ?? 0)), 'countup' => (float)($finance['shu'] ?? 0), 'countup_prefix' => 'Rp ', 'hint' => 'Hak SHU tercatat', 'icon' => 'ti ti-coins', 'tone' => 'warning'],
         ['label' => 'Waserda', 'value' => formatRupiah($d['waserda_stats']['total_nominal']), 'countup' => (float)$d['waserda_stats']['total_nominal'], 'countup_prefix' => 'Rp ', 'hint' => (int)$d['waserda_stats']['total_transaksi'] . ' trx', 'icon' => 'ti ti-building-store', 'tone' => 'success'],
         [
             'label' => 'Pertumbuhan laba',
@@ -179,6 +198,15 @@ $quickActions = $isAdmin
             <?php ui_stat_grid($primaryKpis); ?>
 
             <?php if ($isAdmin): ?>
+            <div class="modal modal-blur fade" id="dashboardDetailModal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+                    <div class="modal-header"><h3 class="modal-title" id="dashboardDetailTitle">Rincian</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+                    <div class="modal-body"><div class="list-group list-group-flush" id="dashboardDetailItems"></div></div>
+                </div></div>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($isAdmin): ?>
             <section class="ui-dash-panel mb-3" aria-label="KPI antrian">
                 <div class="ui-dash-sec">
                     <h3 class="ui-dash-sec-title"><i class="ti ti-activity" aria-hidden="true"></i>KPI antrian</h3>
@@ -300,6 +328,13 @@ $quickActions = $isAdmin
                 </div>
             </section>
             <?php endif; ?>
+            <section class="card ui-dash-panel mb-3" aria-label="Grafik ringkasan keuangan">
+                <div class="card-header ui-dash-sec">
+                    <span class="ui-dash-sec-title"><i class="ti ti-chart-bar" aria-hidden="true"></i>Grafik ringkasan keuangan</span>
+                    <span class="ui-dash-sec-note">6 bulan terakhir</span>
+                </div>
+                <div class="card-body"><div id="dashFinanceChart" class="ui-dash-growth-chart" role="img" aria-label="Grafik simpanan, pencairan, bunga, dan transfer enam bulan terakhir"></div></div>
+            </section>
             <?php endif; ?>
 
             <section class="ui-dash-panel" aria-label="Aksi cepat">
@@ -536,6 +571,30 @@ include __DIR__ . '/layout/shell_end.php';
   }
   document.querySelectorAll('.js-countup').forEach(animateCountup);
 
+  document.querySelectorAll('[data-dashboard-detail]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var data;
+      try { data = JSON.parse(button.getAttribute('data-dashboard-detail') || '{}'); } catch (e) { return; }
+      var title = document.getElementById('dashboardDetailTitle');
+      var list = document.getElementById('dashboardDetailItems');
+      var modalEl = document.getElementById('dashboardDetailModal');
+      if (!title || !list || !modalEl) return;
+      title.textContent = data.title || 'Rincian';
+      list.replaceChildren();
+      (data.items || []).forEach(function (item) {
+        var row = document.createElement('div'); row.className = 'list-group-item px-0';
+        var wrap = document.createElement('div'); wrap.className = 'd-flex justify-content-between align-items-start gap-3';
+        var label = document.createElement('span'); label.textContent = item.label || '';
+        var valueWrap = document.createElement('span'); valueWrap.className = 'text-end';
+        var value = document.createElement('strong'); value.textContent = item.value || '';
+        valueWrap.appendChild(value);
+        if (item.note) { var note = document.createElement('small'); note.className = 'd-block text-muted'; note.textContent = item.note; valueWrap.appendChild(note); }
+        wrap.append(label, valueWrap); row.appendChild(wrap); list.appendChild(row);
+      });
+      if (window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    });
+  });
+
   if (typeof ApexCharts === 'undefined') return;
 
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -715,6 +774,30 @@ include __DIR__ . '/layout/shell_end.php';
         }
       }).render();
     }
+  }
+
+  var financeEl = document.getElementById('dashFinanceChart');
+  var financeRows = <?php echo json_encode($finance['series'] ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_TAG | JSON_HEX_QUOT); ?>;
+  if (financeEl && financeRows.length) {
+    new ApexCharts(financeEl, baseChart({
+      chart: { type: 'line', height: isNarrow ? 280 : 320, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: !reduceMotion, speed: 750 } },
+      series: [
+        { name: 'Simpanan bersih', type: 'column', data: financeRows.map(function (r) { return Number(r.simpanan) || 0; }) },
+        { name: 'Pencairan pokok', type: 'column', data: financeRows.map(function (r) { return Number(r.pencairan) || 0; }) },
+        { name: 'Bunga diterima', type: 'line', data: financeRows.map(function (r) { return Number(r.bunga) || 0; }) },
+        { name: 'Angsuran transfer', type: 'line', data: financeRows.map(function (r) { return Number(r.transfer) || 0; }) },
+        { name: 'Total aset closing', type: 'line', data: financeRows.map(function (r) { return Number(r.aset) || 0; }) },
+        { name: 'SHU tercatat', type: 'line', data: financeRows.map(function (r) { return Number(r.shu) || 0; }) },
+        { name: 'Saldo Kas Cut Off', type: 'line', data: financeRows.map(function (r) { return Number(r.saldo_kas) || 0; }) }
+      ],
+      colors: ['#0f766e', '#f59e0b', '#2563eb', '#8b5cf6', '#084229', '#db2777', '#0891b2'],
+      stroke: { width: [0, 0, 3, 3, 3, 3, 3], curve: 'smooth' },
+      plotOptions: { bar: { columnWidth: '42%', borderRadius: 4 } },
+      markers: { size: [0, 0, 3, 3, 3, 3, 3] },
+      xaxis: { categories: financeRows.map(function (r) { return r.label; }), labels: { style: { colors: '#64748b' }, formatter: shortMonth } },
+      yaxis: { labels: { formatter: formatShortRp }, forceNiceScale: true, min: 0 },
+      tooltip: { shared: true, y: { formatter: function (v) { return 'Rp ' + formatId(v, 0); } } }
+    })).render();
   }
 })();
 </script>

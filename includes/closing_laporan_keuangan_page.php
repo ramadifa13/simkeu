@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/closing_metrics_helper.php';
 if (!isLoggedIn() || !isAdmin()) {
     http_response_code(403);
     exit('Khusus Admin.');
@@ -26,6 +27,7 @@ $bulan = (string) ($_GET['bulan'] ?? $_POST['bulan'] ?? date('Y-m'));
 if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulan)) $bulan = date('Y-m');
 $awalBulan = $bulan . '-01';
 $akhirBulan = date('Y-m-t', strtotime($awalBulan));
+$closingMetrics = closingHitungMetrikBulanan($db, $bulan);
 $cutoffKasBulanan = null;
 $cutoffKasMingguan = [];
 $cekTabelCutoff = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='teller_closing_bulanan'");
@@ -57,29 +59,11 @@ if ($cutoffKasBulanan && in_array($cutoffKasBulanan['status'], ['terkirim','dite
         $automatic['transfer'] += (float)$qSurplusTransfer->fetchColumn();
     }
 }
-$qBunga = $db->prepare("SELECT jp.memerlukan_jaminan,COALESCE(SUM(a.bunga),0) AS total_bunga
-    FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id
-    WHERE a.status='lunas' AND a.tanggal_bayar>=? AND a.tanggal_bayar<? GROUP BY jp.memerlukan_jaminan");
-$qBunga->execute([$awalBulan, date('Y-m-d', strtotime($akhirBulan . ' +1 day'))]);
-$bungaDiterima = ['agt'=>0.0,'agtj'=>0.0];
-foreach ($qBunga->fetchAll(PDO::FETCH_ASSOC) as $row) {
-    if (!empty($row['memerlukan_jaminan'])) $bungaDiterima['agtj'] = (float)$row['total_bunga'];
-    else $bungaDiterima['agt'] = (float)$row['total_bunga'];
-}
-$automatic['pendapatan_jasa'] = $bungaDiterima['agt'] + $bungaDiterima['agtj'];
-$qPiutangBunga = $db->prepare("SELECT jp.memerlukan_jaminan,COALESCE(SUM(a.bunga),0) AS total_bunga
-    FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id
-    WHERE a.status<>'lunas' AND a.tanggal_jatuh_tempo<=? GROUP BY jp.memerlukan_jaminan");
-$qPiutangBunga->execute([$akhirBulan]);
-foreach ($qPiutangBunga->fetchAll(PDO::FETCH_ASSOC) as $row) {
-    if (!empty($row['memerlukan_jaminan'])) $automatic['bunga_agtj'] = (float)$row['total_bunga'];
-    else $automatic['bunga_agt'] = (float)$row['total_bunga'];
-}
-$qPiutang = $db->query("SELECT jp.memerlukan_jaminan,COALESCE(SUM(p.sisa_pokok),0) AS total_pokok FROM pinjaman p JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE p.status IN ('aktif','macet','reschedule') GROUP BY jp.memerlukan_jaminan");
-foreach ($qPiutang->fetchAll(PDO::FETCH_ASSOC) as $row) {
-    if (!empty($row['memerlukan_jaminan'])) $automatic['piutang_agtj'] = (float)$row['total_pokok'];
-    else $automatic['piutang_agt'] = (float)$row['total_pokok'];
-}
+$automatic['piutang_agt'] = $closingMetrics['pokok']['agt'];
+$automatic['piutang_agtj'] = $closingMetrics['pokok']['agtj'];
+$automatic['bunga_agt'] = $closingMetrics['bunga_sisa']['agt'];
+$automatic['bunga_agtj'] = $closingMetrics['bunga_sisa']['agtj'];
+$automatic['pendapatan_jasa'] = $closingMetrics['bunga_masuk'];
 $cekShu = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shu_hak_pinjaman'");
 if ((int)$cekShu->fetchColumn() > 0) {
     $automatic['shu_belum_dibagi'] = (float)$db->query("SELECT COALESCE(SUM(h.jumlah),0) FROM shu_hak_pinjaman h JOIN pinjaman p ON p.id=h.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE h.status_bayar='belum' AND h.kategori_snapshot='anggota' AND h.jenis='pelunasan' AND p.status='lunas' AND jp.memerlukan_jaminan=0")->fetchColumn();
@@ -93,6 +77,7 @@ $zeroKeys = ['biaya_gaji','biaya_perlengkapan','biaya_sewa','biaya_penyusutan'];
 $manualKeys = ['inventaris','hutang_usaha','cadangan_dana','biaya_administrasi'];
 $defaults = array_fill_keys(array_merge(array_keys($fields), array_keys($ratios)), 0.0);
 $defaults['simpanan_per_jenis'] = [];
+$defaults['catatan_transparan'] = [];
 $record = null;
 
 $compute = static function (array $data): array {
@@ -165,6 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_closing_keuang
             $data[$key] = round((float) $raw, 2);
         }
         $data['simpanan_per_jenis'] = $automatic['simpanan_per_jenis'];
+        $data['catatan_transparan'] = $closingMetrics;
         foreach ($ratios as $key => $label) {
             $raw = trim((string) ($_POST[$key] ?? '0'));
             if ($raw === '') $raw = '0';
@@ -228,6 +214,9 @@ if (!$record || $record['status'] !== 'terkunci') {
 }
 $totals = $compute($data);
 $locked = $record && $record['status'] === 'terkunci';
+$metricsForPage = $locked && is_array($data['catatan_transparan'] ?? null) && $data['catatan_transparan']
+    ? array_replace($closingMetrics, $data['catatan_transparan'])
+    : $closingMetrics;
 $history = $db->query('SELECT c.*,u.nama_lengkap FROM closing_laporan_keuangan c LEFT JOIN users u ON u.id=c.dikunci_oleh ORDER BY c.bulan DESC')->fetchAll(PDO::FETCH_ASSOC);
 $canFinalizeClosing = $cutoffKasBulanan && in_array($cutoffKasBulanan['status'], ['terkirim','diterima'], true);
 $page_title = 'Laporan Closing';
@@ -291,9 +280,13 @@ $page_title = 'Laporan Closing';
                 <div class="col-12"><label class="form-label" for="pendapatan_jasa">Pendapatan Jasa Pinjaman (otomatis dari bunga AGT + AGTJ)</label><input class="form-control money-input" type="number" min="0" step="0.01" id="pendapatan_jasa" name="pendapatan_jasa" value="<?php echo htmlspecialchars((string)$data['pendapatan_jasa']); ?>" readonly></div>
                 <div class="col-12 d-flex justify-content-between"><span>Biaya Operasional + Non Operasional</span><strong id="ringkasanBiaya"><?php echo formatRupiah($totals['total_biaya']); ?></strong></div>
                 <div class="col-12 d-flex justify-content-between border-top pt-3"><strong>Laba Bersih Bulan Ini</strong><strong id="labaBersih"><?php echo formatRupiah($totals['laba_bersih']); ?></strong></div>
-                <div class="col-12"><h3 class="h6">Catatan / rasio</h3><div class="row g-2">
-                    <?php foreach ($ratios as $key => $label): ?><div class="col-md-6"><label class="form-label" for="<?php echo $key; ?>"><?php echo htmlspecialchars($label); ?></label><input class="form-control" type="number" min="0" max="100" step="0.01" id="<?php echo $key; ?>" name="<?php echo $key; ?>" value="<?php echo htmlspecialchars((string)$data[$key]); ?>" <?php echo $locked ? 'disabled' : ''; ?>></div><?php endforeach; ?>
-                </div></div>
+                <div class="col-12"><h3 class="h6">Catatan transaksi periode <?php echo htmlspecialchars($bulan); ?></h3><div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>
+                    <tr><th>Piutang lancar</th><td><?php echo formatRupiah($metricsForPage['pokok']['lancar']); ?> · <?php echo (int)$metricsForPage['pokok']['pinjaman_lancar']; ?> pinjaman tanpa angsuran lewat jatuh tempo (<?php echo number_format($metricsForPage['pokok']['persen_lancar'],2,',','.'); ?>% sisa pokok)</td></tr>
+                    <tr><th>Menunggak</th><td><?php echo formatRupiah($metricsForPage['pokok']['menunggak']); ?> · <?php echo (int)$metricsForPage['pokok']['pinjaman_menunggak']; ?> pinjaman memiliki angsuran lewat jatuh tempo (<?php echo number_format($metricsForPage['pokok']['persen_menunggak'],2,',','.'); ?>% sisa pokok)</td></tr>
+                    <tr><th>Denda diterima</th><td><?php echo formatRupiah($metricsForPage['denda_masuk']); ?> · <?php echo (int)$metricsForPage['transaksi_denda']; ?> transaksi dari <?php echo (int)$metricsForPage['nasabah_denda']; ?> nasabah</td></tr>
+                    <tr><th>Simpanan</th><td>Setoran <?php echo formatRupiah($metricsForPage['simpanan_setoran']); ?> - penarikan <?php echo formatRupiah($metricsForPage['simpanan_penarikan']); ?> = neto <?php echo formatRupiah($metricsForPage['simpanan_neto']); ?> · <?php echo (int)$metricsForPage['anggota_simpanan']; ?> anggota, <?php echo (int)$metricsForPage['transaksi_simpanan']; ?> transaksi</td></tr>
+                    <tr><th>Bunga diterima</th><td><?php echo formatRupiah($metricsForPage['bunga_masuk']); ?> · <?php echo (int)$metricsForPage['transaksi_bunga']; ?> pembayaran dari <?php echo (int)$metricsForPage['nasabah_bunga']; ?> nasabah</td></tr>
+                </tbody></table></div></div>
             </div></section></div>
         </div>
         <section class="card mt-3"><div class="card-header"><h2 class="h5 mb-0">Tanda tangan</h2><small class="text-muted">Opsional di aplikasi; PDF dapat dicetak untuk tanda tangan manual.</small></div><div class="card-body row g-3">
