@@ -310,7 +310,8 @@ $page_title = 'Closing Angsuran';
                                         <td data-order="<?php echo htmlspecialchars((string)$row['ditutup_at']); ?>"><?php echo formatTanggalUi($row['ditutup_at'], true); ?></td>
                                         <td class="text-muted"><?php echo nl2br(htmlspecialchars($row['catatan'] ?: '—')); ?></td>
                                         <td class="text-end">
-                                            <a class="btn btn-sm btn-outline-danger mb-1" target="_blank" rel="noopener" href="../admin/cetak_closing_angsuran.php?bulan=<?php echo rawurlencode((string)$row['bulan']); ?>"><i class="ti ti-file-type-pdf me-1" aria-hidden="true"></i>Cetak PDF</a>
+                                            <a class="btn btn-sm btn-outline-danger mb-1" target="_blank" rel="noopener" href="../admin/cetak_closing_keuangan.php?bulan=<?php echo rawurlencode((string)$row['bulan']); ?>"><i class="ti ti-file-type-pdf me-1" aria-hidden="true"></i>PDF Closing Bulanan</a>
+                                            <a class="btn btn-sm btn-outline-secondary mb-1" target="_blank" rel="noopener" href="../admin/cetak_closing_angsuran.php?bulan=<?php echo rawurlencode((string)$row['bulan']); ?>"><i class="ti ti-file-type-pdf me-1" aria-hidden="true"></i>PDF Angsuran</a>
                                             <?php if (can('closing.unlock')): ?>
                                             <?php if ($row['status'] === 'terkunci'): ?>
                                             <button type="button" class="btn btn-sm btn-outline-warning"
