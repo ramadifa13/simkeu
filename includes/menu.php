@@ -130,7 +130,7 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Laporan Lunas', 'icon' => 'ti ti-circle-check', 'href' => 'laporan_lunas.php', 'pages' => ['laporan_lunas.php']],
                     ['title' => 'Laporan Denda', 'icon' => 'ti ti-receipt-2', 'href' => 'laporan_denda.php', 'pages' => ['laporan_denda.php']],
                     ['title' => 'Closing Angsuran', 'icon' => 'ti ti-calendar-off', 'href' => 'closing_angsuran.php', 'pages' => ['closing_angsuran.php']],
-                    ['title' => 'Closing Bulanan', 'icon' => 'ti ti-report-money', 'href' => 'closing_keuangan.php', 'pages' => ['closing_keuangan.php']],
+                    ['title' => 'Laporan Closing', 'icon' => 'ti ti-report-money', 'href' => 'closing_keuangan.php', 'pages' => ['closing_keuangan.php']],
                     ['title' => 'Transaksi', 'icon' => 'ti ti-transfer', 'href' => 'laporan_transaksi.php', 'pages' => ['laporan_transaksi.php']],
                     ['title' => 'Kas', 'icon' => 'ti ti-wallet', 'href' => 'laporan_kas.php', 'pages' => ['laporan_kas.php']],
                     ['title' => 'Laba & Kas Pinjaman', 'icon' => 'ti ti-chart-histogram', 'href' => 'laporan_laba.php', 'pages' => ['laporan_laba.php']],

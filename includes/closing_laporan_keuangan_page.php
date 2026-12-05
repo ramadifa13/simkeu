@@ -42,7 +42,7 @@ if ((int)$cekTabelCutoff->fetchColumn() > 0) {
 }
 $automatic = array_fill_keys(array_keys($fields), 0.0);
 $automatic['simpanan_per_jenis'] = [];
-if ($cutoffKasBulanan && $cutoffKasBulanan['status'] === 'diterima') {
+if ($cutoffKasBulanan && in_array($cutoffKasBulanan['status'], ['terkirim','diterima'], true)) {
     foreach ($cutoffKasMingguan as $index => $week) {
         $key = 'kas_minggu_' . ((int)$index + 1);
         if (isset($automatic[$key])) $automatic[$key] = (float)($week['saldo_akhir'] ?? 0);
@@ -119,14 +119,39 @@ $compute = static function (array $data): array {
     ];
 };
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tolak_cutoff_teller'])) {
+    try {
+        layananValidasiToken();
+        $reason=trim((string)($_POST['alasan_revisi']??''));
+        if(mb_strlen($reason)<5||mb_strlen($reason)>1000)throw new RuntimeException('Alasan revisi wajib 5–1.000 karakter.');
+        $db->beginTransaction();
+        $q=$db->prepare("SELECT id,status,catatan FROM teller_closing_bulanan WHERE bulan=? FOR UPDATE");
+        $q->execute([$bulan]);$tellerRequest=$q->fetch(PDO::FETCH_ASSOC);
+        if(!$tellerRequest||$tellerRequest['status']!=='terkirim')throw new RuntimeException('Pengajuan Cut Off Bulanan tidak ditemukan atau sudah diproses.');
+        $q=$db->prepare("UPDATE teller_closing_bulanan SET status='ditolak',catatan=CONCAT(COALESCE(catatan,''),?),diterima_oleh=?,diterima_at=NOW() WHERE id=? AND status='terkirim'");
+        $q->execute([' | Revisi Admin: '.$reason,(int)$_SESSION['user_id'],(int)$tellerRequest['id']]);
+        $db->commit();$_SESSION['success']='Cut Off Bulanan dikembalikan kepada Teller untuk diperbaiki. Alasan revisi tersimpan di riwayat.';
+    } catch (Throwable $e) { if($db->inTransaction())$db->rollBack();$_SESSION['error']=$e->getMessage(); }
+    header('Location: closing_keuangan.php?bulan='.rawurlencode($bulan));exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_closing_keuangan'])) {
     try {
         layananValidasiToken();
-        $existing = $db->prepare('SELECT id,status FROM closing_laporan_keuangan WHERE bulan=?');
+        $final = isset($_POST['kunci_closing']);
+        if($final)$db->beginTransaction();
+        $existing = $db->prepare('SELECT id,status FROM closing_laporan_keuangan WHERE bulan=?'.($final?' FOR UPDATE':''));
         $existing->execute([$bulan]);
         $record = $existing->fetch(PDO::FETCH_ASSOC) ?: null;
         if ($record && $record['status'] === 'terkunci') {
             throw new RuntimeException('Closing bulan ini sudah dikunci dan tidak dapat diubah.');
+        }
+        $tellerRequest=null;
+        if($final){
+            $qTeller=$db->prepare('SELECT id,status FROM teller_closing_bulanan WHERE bulan=? FOR UPDATE');
+            $qTeller->execute([$bulan]);$tellerRequest=$qTeller->fetch(PDO::FETCH_ASSOC)?:null;
+            if(!$tellerRequest||!in_array($tellerRequest['status'],['terkirim','diterima'],true))
+                throw new RuntimeException('Belum ada Cut Off Bulanan Teller yang menunggu review. Minta Teller mengirim pengajuan terlebih dahulu.');
         }
         $data = [];
         foreach ($fields as $key => $label) {
@@ -149,10 +174,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_closing_keuang
         $ttdBendahara = validasiTtdDataUrl((string) ($_POST['ttd_bendahara'] ?? ''), 'Tanda tangan Bendahara');
         $ttdPengurus = validasiTtdDataUrl((string) ($_POST['ttd_pengurus'] ?? ''), 'Tanda tangan Pengurus');
         $totals = $compute($data);
-        $final = isset($_POST['kunci_closing']);
-        if ($final && $cutoffKasBulanan && $cutoffKasBulanan['status'] !== 'diterima') {
-            throw new RuntimeException('Closing final belum dapat dikunci. Admin harus menyetujui Cut Off Bulanan Teller terlebih dahulu.');
-        }
         if ($final && $totals['total_aset'] <= 0.01) {
             throw new RuntimeException('Closing belum dapat dikunci karena total aset masih kosong. Isi saldo sesuai pembukuan terlebih dahulu.');
         }
@@ -167,8 +188,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_closing_keuang
             $db->prepare("INSERT INTO closing_laporan_keuangan(bulan,status,data_json,total_aset,total_liabilitas_modal,selisih_balance,pendapatan_jasa,total_biaya,laba_bersih,disiapkan_oleh,dikunci_oleh,dikunci_at,ttd_bendahara,ttd_pengurus) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                 ->execute([$bulan, $status, json_encode($data, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES), $totals['total_aset'], $totals['total_liabilitas_modal'], $totals['selisih_balance'], $totals['pendapatan_jasa'], $totals['total_biaya'], $totals['laba_bersih'], (int) $_SESSION['user_id'], $final ? (int) $_SESSION['user_id'] : null, $final ? date('Y-m-d H:i:s') : null, $ttdBendahara ?: null, $ttdPengurus ?: null]);
         }
+        if($final){
+            if($tellerRequest['status']==='terkirim'){
+                $qTeller=$db->prepare("UPDATE teller_closing_bulanan SET status='diterima',diterima_oleh=?,diterima_at=NOW() WHERE id=? AND status='terkirim'");
+                $qTeller->execute([(int)$_SESSION['user_id'],(int)$tellerRequest['id']]);
+                if(!$qTeller->rowCount())throw new RuntimeException('Laporan tersimpan, tetapi status Cut Off Bulanan Teller gagal disetujui. Coba ulangi penguncian.');
+            }
+            $db->commit();
+        }
         $_SESSION['success'] = $final ? 'Closing laporan keuangan ' . $bulan . ' sudah dikunci.' : 'Draft closing laporan keuangan ' . $bulan . ' tersimpan.';
     } catch (Throwable $e) {
+        if($db->inTransaction())$db->rollBack();
         $_SESSION['error'] = $e->getMessage();
     }
     header('Location: closing_keuangan.php?bulan=' . rawurlencode($bulan));
@@ -199,13 +229,14 @@ if (!$record || $record['status'] !== 'terkunci') {
 $totals = $compute($data);
 $locked = $record && $record['status'] === 'terkunci';
 $history = $db->query('SELECT c.*,u.nama_lengkap FROM closing_laporan_keuangan c LEFT JOIN users u ON u.id=c.dikunci_oleh ORDER BY c.bulan DESC')->fetchAll(PDO::FETCH_ASSOC);
-$page_title = 'Closing Bulanan Keuangan';
+$canFinalizeClosing = $cutoffKasBulanan && in_array($cutoffKasBulanan['status'], ['terkirim','diterima'], true);
+$page_title = 'Laporan Closing';
 ?>
 <!doctype html>
 <html lang="id">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Closing Bulanan Keuangan - <?php echo htmlspecialchars(APP_NAME); ?></title>
+    <title>Laporan Closing - <?php echo htmlspecialchars(APP_NAME); ?></title>
     <?php $uiAssetPrefix = '../'; include __DIR__ . '/layout/assets.php'; ?>
 </head>
 <body>
@@ -213,17 +244,19 @@ $page_title = 'Closing Bulanan Keuangan';
 <div class="ui-tx-page">
     <header class="ui-dash-header">
         <div class="ui-dash-header-icon"><i class="ti ti-report-money"></i></div>
-        <div class="ui-dash-header-copy"><p class="ui-dash-eyebrow mb-0">Laporan</p><h1 class="ui-dash-title">Closing Bulanan Keuangan</h1><p class="ui-dash-meta mb-0">Template mengikuti Closing bulanan: aset, kewajiban, modal, biaya, laba, dan cek balance.</p></div>
+        <div class="ui-dash-header-copy"><p class="ui-dash-eyebrow mb-0">Laporan</p><h1 class="ui-dash-title">Laporan Closing Bulanan</h1><p class="ui-dash-meta mb-0">Review pengajuan Cut Off Bulanan Teller, periksa balance, cetak laporan, lalu kunci periode.</p></div>
     </header>
     <?php ui_flash(); ?>
     <div class="alert alert-warning"><strong>Kas, transfer, piutang, bunga yang belum dibayar, bunga diterima, SHU, dan simpanan dihitung dari data periode.</strong> Bunga piutang dan pendapatan jasa dipisahkan agar tidak terhitung dua kali. Hutang usaha, cadangan dana, inventaris, dan biaya administrasi diisi Admin. Pos biaya lain sementara Rp 0.</div>
     <?php if ($cutoffKasBulanan): ?>
-    <section class="card mb-3"><div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h2 class="h5 mb-1">Sumber kas dari Cut Off Bulanan Teller</h2><small class="text-muted">Rekap cut off mingguan yang diajukan Teller untuk periode ini.</small></div><div class="d-flex align-items-center gap-2"><span class="badge text-bg-<?php echo $cutoffKasBulanan['status'] === 'diterima' ? 'success' : ($cutoffKasBulanan['status'] === 'ditolak' ? 'danger' : 'warning'); ?>"><?php echo htmlspecialchars(ucfirst($cutoffKasBulanan['status']), ENT_QUOTES, 'UTF-8'); ?></span><a class="btn btn-sm btn-outline-success" href="cutoff_bulanan.php?bulan=<?php echo rawurlencode($bulan); ?>"><i class="ti ti-eye me-1"></i>Lihat pengajuan Teller</a></div></div>
+    <?php $monthlyStatusClass=match($cutoffKasBulanan['status']){'diterima'=>'success','ditolak'=>'danger','terkirim'=>'warning',default=>'secondary'}; $monthlyStatusLabel=match($cutoffKasBulanan['status']){'diterima'=>'Disetujui & periode terkunci','ditolak'=>'Perlu revisi Teller','terkirim'=>'Menunggu review Admin',default=>ucfirst($cutoffKasBulanan['status'])}; ?>
+    <section class="card mb-3"><div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2"><div><h2 class="h5 mb-1">Pengajuan Cut Off Bulanan Teller</h2><small class="text-muted">Review rekap mingguan di sini. Status disetujui ketika Admin mengunci periode setelah balance.</small></div><div class="d-flex align-items-center gap-2"><span class="badge rounded-pill text-bg-<?php echo $monthlyStatusClass; ?>"><?php echo htmlspecialchars($monthlyStatusLabel, ENT_QUOTES, 'UTF-8'); ?></span><a class="btn btn-sm btn-outline-success" href="cutoff_bulanan.php?bulan=<?php echo rawurlencode($bulan); ?>"><i class="ti ti-eye me-1"></i>Riwayat Cut Off</a></div></div>
         <div class="card-body"><div class="row g-3 mb-3"><div class="col-md-4"><small class="text-muted d-block">Teller</small><strong><?php echo htmlspecialchars($cutoffKasBulanan['nama_teller'] ?? 'Teller', ENT_QUOTES, 'UTF-8'); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Kas awal</small><strong><?php echo formatRupiah($cutoffKasBulanan['saldo_awal']); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Saldo kas akhir</small><strong><?php echo formatRupiah($cutoffKasBulanan['saldo_akhir']); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Kas masuk</small><strong><?php echo formatRupiah($cutoffKasBulanan['total_masuk']); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Transfer non-tunai</small><strong><?php echo formatRupiah($cutoffKasBulanan['transfer_non_tunai']); ?></strong></div><div class="col-md-4"><small class="text-muted d-block">Kas keluar</small><strong><?php echo formatRupiah($cutoffKasBulanan['total_keluar']); ?></strong></div></div>
-        <?php if ($cutoffKasMingguan): ?><div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0"><thead><tr><th>Pekan</th><th>Periode</th><th>Status</th><th class="text-end">Kas awal</th><th class="text-end">Masuk</th><th class="text-end">Transfer</th><th class="text-end">Keluar</th><th class="text-end">Kas akhir</th></tr></thead><tbody><?php foreach ($cutoffKasMingguan as $index => $pekan): ?><tr><td><?php echo (int)$index + 1; ?></td><td><?php echo htmlspecialchars(($pekan['periode_mulai'] ?? '-') . ' s.d. ' . ($pekan['periode_selesai'] ?? '-'), ENT_QUOTES, 'UTF-8'); ?></td><td><?php echo htmlspecialchars(ucfirst($pekan['status'] ?? '-'), ENT_QUOTES, 'UTF-8'); ?></td><td class="text-end"><?php echo formatRupiah($pekan['saldo_awal'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['total_masuk'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['transfer_non_tunai'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['total_keluar'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['saldo_akhir'] ?? 0); ?></td></tr><?php endforeach; ?></tbody></table></div><?php else: ?><p class="text-muted mb-0">Rincian cut off mingguan belum tersedia pada arsip pengajuan ini.</p><?php endif; ?></div>
+    <?php if ($cutoffKasMingguan): ?><div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0"><thead><tr><th>Pekan</th><th>Periode</th><th>Status</th><th class="text-end">Kas awal</th><th class="text-end">Masuk</th><th class="text-end">Transfer</th><th class="text-end">Keluar</th><th class="text-end">Kas akhir</th></tr></thead><tbody><?php foreach ($cutoffKasMingguan as $index => $pekan): $status=(string)($pekan['status']??''); $statusClass=match($status){'diterima'=>'success','ditolak'=>'danger','terkirim'=>'warning',default=>'secondary'}; $statusLabel=match($status){'diterima'=>'Disetujui','ditolak'=>'Ditolak','terkirim'=>'Menunggu Admin',default=>'Belum dikirim'}; ?><tr><td><?php echo (int)$index + 1; ?></td><td><?php echo htmlspecialchars(($pekan['periode_mulai'] ?? '-') . ' s.d. ' . ($pekan['periode_selesai'] ?? '-'), ENT_QUOTES, 'UTF-8'); ?></td><td><span class="badge rounded-pill text-bg-<?php echo $statusClass; ?>"><?php echo $statusLabel; ?></span></td><td class="text-end"><?php echo formatRupiah($pekan['saldo_awal'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['total_masuk'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['transfer_non_tunai'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['total_keluar'] ?? 0); ?></td><td class="text-end"><?php echo formatRupiah($pekan['saldo_akhir'] ?? 0); ?></td></tr><?php endforeach; ?></tbody></table></div><?php else: ?><p class="text-muted mb-0">Rincian cut off mingguan belum tersedia pada arsip pengajuan ini.</p><?php endif; ?>
+        <?php if($cutoffKasBulanan['status']==='terkirim'&&!$locked): ?><form method="post" class="mt-3 border-top pt-3"><?=layananToken()?><input type="hidden" name="bulan" value="<?=htmlspecialchars($bulan,ENT_QUOTES,'UTF-8')?>"><input type="hidden" name="tolak_cutoff_teller" value="1"><label class="form-label" for="alasanRevisiCutoff">Catatan revisi jika data perlu diperbaiki Teller</label><div class="d-flex gap-2 flex-wrap"><input class="form-control" id="alasanRevisiCutoff" name="alasan_revisi" maxlength="1000" minlength="5" placeholder="Jelaskan data/periode yang perlu diperbaiki" required><button class="btn btn-outline-danger" type="submit" onclick="return confirm('Kembalikan pengajuan Cut Off Bulanan kepada Teller untuk revisi?')"><i class="ti ti-arrow-back-up me-1"></i>Minta Revisi</button></div></form><?php endif; ?>
+        </div>
     </section>
-    <?php if ($cutoffKasBulanan['status'] !== 'diterima'): ?><div class="alert alert-warning">Cut Off Bulanan Teller belum disetujui. Nilai kas mingguan dan transfer akan terisi setelah Admin menyetujuinya; closing final belum dapat dikunci.</div><?php endif; ?>
-    <?php endif; ?>
+    <?php else: ?><div class="alert alert-info">Belum ada pengajuan Cut Off Bulanan dari Teller untuk periode ini. Admin dapat menyimpan draft, tetapi periode belum bisa dikunci.</div><?php endif; ?>
     <form method="post" id="closingKeuanganForm">
         <?php echo layananToken(); ?><input type="hidden" name="simpan_closing_keuangan" value="1">
         <div class="card mb-3"><div class="card-body row g-3 align-items-end">
@@ -269,7 +302,7 @@ $page_title = 'Closing Bulanan Keuangan';
             <?php endforeach; ?>
         </div></section>
         <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
-            <?php if (!$locked): ?><button class="btn btn-outline-danger" type="submit" name="preview" value="1" formaction="../admin/cetak_closing_keuangan.php" formtarget="_blank"><i class="ti ti-file-type-pdf me-1"></i>Pratinjau data saat ini</button><button class="btn btn-outline-primary" type="submit"><i class="ti ti-device-floppy me-1"></i>Simpan draft</button><button class="btn btn-primary" type="submit" name="kunci_closing" value="1" onclick="return confirm('Kunci closing setelah balance menunjukkan nol? Data tidak dapat diubah setelah dikunci.')"><i class="ti ti-lock me-1"></i>Kunci closing final</button><?php endif; ?>
+            <?php if (!$locked): ?><button class="btn btn-outline-danger" type="submit" name="preview" value="1" formaction="../admin/cetak_closing_keuangan.php" formtarget="_blank"><i class="ti ti-file-type-pdf me-1"></i>Pratinjau data saat ini</button><button class="btn btn-outline-primary" type="submit"><i class="ti ti-device-floppy me-1"></i>Simpan draft</button><button class="btn btn-primary" type="submit" name="kunci_closing" value="1" <?= $canFinalizeClosing?'':'disabled' ?> onclick="return confirm('Setujui Cut Off Bulanan Teller dan kunci periode setelah balance menunjukkan nol?')"><i class="ti ti-lock me-1"></i>Setujui & Kunci Periode</button><?php if(!$canFinalizeClosing): ?><small class="text-muted align-self-center">Menunggu pengajuan Cut Off Bulanan Teller.</small><?php endif; ?><?php endif; ?>
         </div>
     </form>
 

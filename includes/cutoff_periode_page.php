@@ -4,6 +4,16 @@ require_once __DIR__.'/auth.php';
 require_once __DIR__.'/cutoff_periode_helper.php';
 if(!isLoggedIn()||(!isAdmin()&&!isTeller())){http_response_code(403);exit('Akses ditolak.');}
 
+function cutoffPeriodeBadgeStatus(string $status): string
+{
+    return match($status){
+        'diterima'=>'<span class="badge rounded-pill text-bg-success">Disetujui</span>',
+        'ditolak'=>'<span class="badge rounded-pill text-bg-danger">Ditolak</span>',
+        'terkirim'=>'<span class="badge rounded-pill text-bg-warning">Menunggu Admin</span>',
+        default=>'<span class="badge rounded-pill text-bg-secondary">Belum dikirim</span>',
+    };
+}
+
 $isAdminUser=isAdmin();$type=$cutoffPeriodType??'mingguan';$weekly=$type==='mingguan';
 $table=$weekly?'teller_cutoff_mingguan':'teller_closing_bulanan';
 $title=$weekly?'Cut Off Mingguan':'Closing Bulanan';
@@ -33,7 +43,7 @@ if($ready&&$_SERVER['REQUEST_METHOD']==='POST'){
             if($weekly)cutoffPeriodeKirimMingguan($db,$selectedSaturday,(int)$_SESSION['user_id'],$note);
             else cutoffPeriodeKirimBulanan($db,$selectedMonth,(int)$_SESSION['user_id'],$note);
             $success=$title.' berhasil dikirim ke Admin.';
-        }elseif($isAdminUser&&in_array($action,['setujui','tolak'],true)){
+        }elseif($isAdminUser&&$weekly&&in_array($action,['setujui','tolak'],true)){
             $id=(int)($_POST['id']??0);$reason=trim((string)($_POST['alasan']??''));
             if($id<1)throw new RuntimeException('Data periode tidak valid.');
             if($action==='tolak'&&mb_strlen($reason)<5)throw new RuntimeException('Alasan penolakan minimal 5 karakter.');
@@ -88,33 +98,33 @@ $page_title=$title;$pageTitle=$title;$pageSubtitle=$weekly?'Rekap Cut Off Harian
 <nav class="cutoff-period-tabs"><a href="cutoff_harian.php">Harian</a><a class="<?=$weekly?'is-active':''?>" href="cutoff_mingguan.php">Mingguan</a><a class="<?=$weekly?'':'is-active'?>" href="cutoff_bulanan.php">Bulanan</a></nav>
 <section class="cp-card">
   <h1><?=htmlspecialchars($title,ENT_QUOTES,'UTF-8')?></h1>
-  <p class="cp-muted"><?=$weekly?'Periode normal Minggu–Sabtu dan Cut Off Sabtu menjadi penutup. Pada pekan pertama, rekap dimulai dari tanggal saldo awal kas ditetapkan. Setiap Cut Off Harian yang memiliki aktivitas harus disetujui Admin.':'Merekap pekan-pekan yang tanggal akhirnya jatuh pada bulan yang dipilih. Semua Cut Off Mingguan harus disetujui Admin.'?></p>
+  <p class="cp-muted"><?=$weekly?'Pekan mengikuti kalender bulanan: tanggal 1 sampai Sabtu pertama, lalu Minggu–Sabtu. Periode terakhir dapat berakhir pada akhir bulan. Pekan pendek tetap dapat dikirim, mulai dari tanggal saldo awal kas pada pekan pertama.':($isAdminUser?'Riwayat pengajuan bulanan dari Teller. Review dan penguncian periode dilakukan di Laporan Closing.':'Merekap pekan-pekan dalam bulan yang dipilih, termasuk pekan pendek di awal atau akhir bulan. Semua Cut Off Mingguan harus disetujui Admin.')?></p>
   <form method="get" class="row g-3 align-items-end mb-3">
-    <?php if($weekly):?><div class="col-md-4"><label class="form-label" for="periodEnd">Tanggal akhir (Sabtu)</label><input id="periodEnd" class="form-control" type="date" name="sabtu" value="<?=htmlspecialchars($selectedSaturday,ENT_QUOTES,'UTF-8')?>" required></div>
+    <?php if($weekly):?><div class="col-md-4"><label class="form-label" for="periodEnd">Tanggal akhir periode (Sabtu / akhir bulan)</label><input id="periodEnd" class="form-control" type="date" name="sabtu" value="<?=htmlspecialchars($selectedSaturday,ENT_QUOTES,'UTF-8')?>" required><small class="form-text">Pilih hari Sabtu atau tanggal terakhir bulan untuk periode pendek.</small></div>
     <?php else:?><div class="col-md-4"><label class="form-label" for="periodMonth">Bulan</label><input id="periodMonth" class="form-control" type="month" name="bulan" value="<?=htmlspecialchars($selectedMonth,ENT_QUOTES,'UTF-8')?>" required></div><?php endif;?>
     <div class="col-auto"><button class="btn btn-outline-success">Tampilkan Rekap</button></div>
   </form>
   <?php if($weekly):?><p><strong>Periode:</strong> <?=htmlspecialchars(cutoffHarianNamaTanggal($period['mulai']),ENT_QUOTES,'UTF-8')?> s.d. <?=htmlspecialchars(cutoffHarianNamaTanggal($period['selesai']),ENT_QUOTES,'UTF-8')?><?php if($previewMulai>$period['mulai']):?><br><strong>Mulai operasional pekan ini:</strong> <?=htmlspecialchars(cutoffHarianNamaTanggal($previewMulai),ENT_QUOTES,'UTF-8')?><?php endif;?></p>
-  <?php else:?><p><strong>Periode:</strong> <?=htmlspecialchars($selectedMonth,ENT_QUOTES,'UTF-8')?> · <?=count(cutoffPeriodeSabtuDalamBulan($selectedMonth))?> pekan</p><?php endif;?>
+  <?php else:?><p><strong>Periode:</strong> <?=htmlspecialchars($selectedMonth,ENT_QUOTES,'UTF-8')?> · <?=count(cutoffPeriodeTanggalAkhirDalamBulan($selectedMonth))?> pekan</p><?php endif;?>
   <div class="cp-summary mb-3"><div><strong><?=count($preview)?> <?= $weekly?'Cut Off Harian':'Cut Off Mingguan' ?></strong><small>Masuk <?=formatRupiah($previewIn)?> · Transfer <?=formatRupiah($previewTransfer)?> · Keluar <?=formatRupiah($previewOut)?></small></div>
     <button type="button" class="btn btn-outline-success js-period-eye" data-kind="<?=$weekly?'mingguan':'bulanan'?>" data-detail="<?=htmlspecialchars((string)$previewJson,ENT_QUOTES,'UTF-8')?>" <?=!$preview?'disabled':''?>><i class="ti ti-eye me-1" aria-hidden="true"></i>Lihat rincian</button></div>
   <?php if(!$isAdminUser):?><form method="post" class="mt-3"><?=layananToken()?>
     <input type="hidden" name="action" value="kirim"><?php if($weekly):?><input type="hidden" name="sabtu" value="<?=htmlspecialchars($selectedSaturday,ENT_QUOTES,'UTF-8')?>"><?php else:?><input type="hidden" name="bulan" value="<?=htmlspecialchars($selectedMonth,ENT_QUOTES,'UTF-8')?>"><?php endif;?>
     <label class="form-label" for="periodNote">Catatan (opsional)</label><textarea id="periodNote" name="catatan" class="form-control mb-3" maxlength="1000"></textarea>
-    <div class="cp-actions"><button class="btn btn-success" <?=($selected&&$selected['status']!=='ditolak')?'disabled':''?>>Kirim <?=$title?> ke Admin</button><?php if($selected):?><span>Status: <?=htmlspecialchars($selected['status'],ENT_QUOTES,'UTF-8')?></span><?php endif;?></div>
+    <div class="cp-actions"><button class="btn btn-success" <?=($selected&&$selected['status']!=='ditolak')?'disabled':''?>>Kirim <?=$title?> ke Admin</button><?php if($selected):?><span>Status: <?=cutoffPeriodeBadgeStatus((string)$selected['status'])?></span><?php endif;?></div>
   </form><?php endif;?>
 </section>
 
-<section class="cp-card"><h2 class="h4 mb-3"><?=$isAdminUser?'Pengajuan '.$title:'Riwayat '.$title?></h2><div class="table-responsive">
-<table class="table table-hover align-middle cp-table"><thead><tr><th>Periode</th><th>Teller</th><th class="text-end">Masuk</th><th class="text-end">Keluar</th><th class="text-end">Saldo akhir</th><th>Status</th><th>Detail</th><?php if($isAdminUser):?><th>Aksi</th><?php endif;?></tr></thead><tbody>
+<section class="cp-card"><h2 class="h4 mb-3"><?=$isAdminUser?($weekly?'Pengajuan '.$title:'Riwayat Cut Off Bulanan Teller'):'Riwayat '.$title?></h2><div class="table-responsive">
+<table class="table table-hover align-middle cp-table"><thead><tr><th>Periode</th><th>Teller</th><th class="text-end">Masuk</th><th class="text-end">Keluar</th><th class="text-end">Saldo akhir</th><th>Status</th><th>Detail</th><?php if($isAdminUser&&$weekly):?><th>Aksi</th><?php endif;?></tr></thead><tbody>
 <?php foreach($rows as $r):$rowJson=json_encode($r,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);?><tr>
   <td><?=$weekly?htmlspecialchars($r['periode_mulai'].' s.d. '.$r['periode_selesai'],ENT_QUOTES,'UTF-8'):htmlspecialchars($r['bulan'],ENT_QUOTES,'UTF-8')?></td>
   <td><?=htmlspecialchars($r['nama_teller']??'Teller',ENT_QUOTES,'UTF-8')?></td><td class="text-end"><?=formatRupiah((float)$r['total_masuk'])?></td><td class="text-end"><?=formatRupiah((float)$r['total_keluar'])?></td><td class="text-end"><?=formatRupiah((float)$r['saldo_akhir'])?></td>
-  <td><?=htmlspecialchars($r['status'],ENT_QUOTES,'UTF-8')?><?php if(!empty($r['catatan'])):?><small class="d-block text-secondary"><?=htmlspecialchars($r['catatan'],ENT_QUOTES,'UTF-8')?></small><?php endif;?></td>
+  <td><?=cutoffPeriodeBadgeStatus((string)$r['status'])?><?php if(!empty($r['catatan'])):?><small class="d-block text-secondary"><?=htmlspecialchars($r['catatan'],ENT_QUOTES,'UTF-8')?></small><?php endif;?></td>
   <td><button type="button" class="btn btn-sm btn-outline-secondary js-period-eye" data-kind="<?=$weekly?'mingguan':'bulanan'?>" data-detail="<?=htmlspecialchars((string)$rowJson,ENT_QUOTES,'UTF-8')?>" aria-label="Lihat rincian"><i class="ti ti-eye" aria-hidden="true"></i></button></td>
-  <?php if($isAdminUser):?><td><?php if($r['status']==='terkirim'):?><form method="post" class="cp-actions"><?=layananToken()?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button class="btn btn-sm btn-success" name="action" value="setujui">Setujui</button><input class="form-control form-control-sm" name="alasan" placeholder="Alasan jika ditolak"><button class="btn btn-sm btn-outline-danger" name="action" value="tolak">Tolak</button></form><?php endif;?></td><?php endif;?>
+  <?php if($isAdminUser&&$weekly):?><td><?php if($r['status']==='terkirim'):?><form method="post" class="cp-actions"><?=layananToken()?><input type="hidden" name="id" value="<?=(int)$r['id']?>"><button class="btn btn-sm btn-success" name="action" value="setujui">Setujui</button><input class="form-control form-control-sm" name="alasan" placeholder="Alasan jika ditolak"><button class="btn btn-sm btn-outline-danger" name="action" value="tolak">Tolak</button></form><?php endif;?></td><?php endif;?>
 </tr><?php endforeach;?>
-<?php if(!$rows):?><tr><td colspan="<?=$isAdminUser?8:7?>" class="text-center text-secondary py-4">Belum ada riwayat.</td></tr><?php endif;?>
+<?php if(!$rows):?><tr><td colspan="<?=$isAdminUser&&$weekly?8:7?>" class="text-center text-secondary py-4">Belum ada riwayat.</td></tr><?php endif;?>
 </tbody></table></div></section>
 
 </main><?php include __DIR__.'/layout/shell_end.php';?>
@@ -132,7 +142,7 @@ document.addEventListener('click',function(event){var button=event.target.closes
   var heading=document.createElement('tr');columns.forEach(function(label){var cell=document.createElement('th');cell.textContent=label;heading.appendChild(cell);});head.appendChild(heading);
   function money(value){return 'Rp '+Number(value||0).toLocaleString('id-ID');}
   function dayAndDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||'')))return value||'—';var date=new Date(value+'T00:00:00');var formatted=new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(date);return formatted.charAt(0).toLocaleUpperCase('id-ID')+formatted.slice(1);}
-  entries.forEach(function(row,index){var values=isWeek?[dayAndDate(row.tanggal),row.status,money(row.saldo_awal),money(row.total_masuk),money(row.transfer_non_tunai),money(row.total_keluar),money(row.saldo_fisik)]:['Pekan '+(index+1),dayAndDate(row.periode_mulai)+' – '+dayAndDate(row.periode_selesai),row.status,money(row.saldo_awal),money(row.total_masuk),money(row.transfer_non_tunai),money(row.total_keluar),money(row.saldo_akhir)];var tr=document.createElement('tr');values.forEach(function(value){var cell=document.createElement('td');cell.textContent=value||'—';tr.appendChild(cell);});body.appendChild(tr);});
+  entries.forEach(function(row,index){var values=isWeek?[dayAndDate(row.tanggal),row.status,money(row.saldo_awal),money(row.total_masuk),money(row.transfer_non_tunai),money(row.total_keluar),money(row.saldo_fisik)]:['Pekan '+(index+1),dayAndDate(row.periode_mulai)+' – '+dayAndDate(row.periode_selesai),row.status,money(row.saldo_awal),money(row.total_masuk),money(row.transfer_non_tunai),money(row.total_keluar),money(row.saldo_akhir)];var tr=document.createElement('tr');values.forEach(function(value,columnIndex){var cell=document.createElement('td');if((isWeek&&columnIndex===1)||(!isWeek&&columnIndex===2)){var badge=document.createElement('span');var state=String(value||'');badge.className='badge rounded-pill '+(state==='diterima'?'text-bg-success':(state==='ditolak'?'text-bg-danger':(state==='terkirim'?'text-bg-warning':'text-bg-secondary')));badge.textContent=state==='diterima'?'Disetujui':(state==='ditolak'?'Ditolak':(state==='terkirim'?'Menunggu Admin':'Belum dikirim'));cell.appendChild(badge);}else cell.textContent=value||'—';tr.appendChild(cell);});body.appendChild(tr);});
   if(!entries.length){var tr=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=columns.length;cell.textContent='Belum ada rincian.';tr.appendChild(cell);body.appendChild(tr);}
   document.getElementById('periodDetailTitle').textContent=isWeek?'Rincian Cut Off Harian':'Rincian Cut Off Mingguan';
   bootstrap.Modal.getOrCreateInstance(document.getElementById('periodDetailModal')).show();
