@@ -12,6 +12,48 @@ if (!cutoffHarianSchemaAda($db) || !cutoffHarianSaldoAwalSchemaAda($db)) {
     $_SESSION['error'] = 'Skema Cut Off Harian dan saldo awal kas belum tersedia. Jalankan MIGRASI_UNIVERSAL.sql terlebih dahulu.';
 }
 $schemaReady = cutoffHarianSchemaAda($db) && cutoffHarianSaldoAwalSchemaAda($db);
+$surplusSchemaReady = cutoffHarianSurplusSchemaAda($db);
+if ($schemaReady && $surplusSchemaReady && $_SERVER['REQUEST_METHOD']==='POST' && (isset($_POST['surplus_insert']) || isset($_POST['surplus_cancel']))) {
+    try {
+        layananValidasiToken();
+        $db->beginTransaction();
+        $db->query('SELECT id FROM koperasi WHERE id=1 FOR UPDATE')->fetchColumn();
+        if (isset($_POST['surplus_insert'])) {
+            $tanggal=trim((string)($_POST['tanggal']??''));
+            $amountRaw=str_replace([',',' '],['',''],trim((string)($_POST['nominal']??'')));
+            $amount=is_numeric($amountRaw)?(float)$amountRaw:0.0;
+            $bank=trim((string)($_POST['rekening_tujuan']??''));
+            $reference=trim((string)($_POST['referensi']??''));
+            $note=trim((string)($_POST['catatan']??''));
+            $today=date('Y-m-d');
+            $dateValid=preg_match('/^\d{4}-\d{2}-\d{2}$/',$tanggal) && checkdate((int)substr($tanggal,5,2),(int)substr($tanggal,8,2),(int)substr($tanggal,0,4));
+            if (!$dateValid || $tanggal>$today) throw new Exception('Tanggal setoran harus tanggal yang valid dan tidak boleh di masa depan.');
+            if ($amount<=0 || $amount>999999999999.99) throw new Exception('Nominal setoran harus lebih dari Rp0 dan dalam batas yang valid.');
+            if ($bank==='' || mb_strlen($bank)>120) throw new Exception('Nama rekening tujuan wajib diisi (maksimal 120 karakter).');
+            if (mb_strlen($reference)>100 || $note==='' || mb_strlen($note)>500) throw new Exception('Referensi maksimal 100 karakter dan catatan wajib diisi (maksimal 500 karakter).');
+            $q=$db->prepare("SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal>=? AND status IN ('terkirim','diterima')");
+            $q->execute([$tanggal]);
+            if ((int)$q->fetchColumn()>0) throw new Exception('Tanggal tersebut atau tanggal setelahnya sudah dikirim/disetujui. Setoran hanya dapat dicatat sebelum jurnal periode terkunci.');
+            $q=$db->prepare("INSERT INTO kas_setoran_surplus(tanggal,nominal,rekening_tujuan,referensi,catatan,dibuat_oleh) VALUES(?,?,?,?,?,?)");
+            $q->execute([$tanggal,$amount,$bank,$reference,$note,(int)$_SESSION['user_id']]);
+            $_SESSION['success']='Setoran surplus dicatat. Perbarui Jurnal Harian tanggal tersebut sebelum Cut Off dikirim.';
+        } else {
+            $id=(int)($_POST['surplus_id']??0);$reason=trim((string)($_POST['alasan_batal']??''));
+            if ($id<1 || mb_strlen($reason)<5 || mb_strlen($reason)>500) throw new Exception('Pilih setoran yang valid dan isi alasan pembatalan (5–500 karakter).');
+            $q=$db->prepare("SELECT id,tanggal,status FROM kas_setoran_surplus WHERE id=? FOR UPDATE");
+            $q->execute([$id]);$record=$q->fetch(PDO::FETCH_ASSOC);
+            if (!$record || $record['status']!=='tercatat') throw new Exception('Setoran tidak ditemukan atau sudah dibatalkan.');
+            $q=$db->prepare("SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal>=? AND status IN ('terkirim','diterima')");
+            $q->execute([$record['tanggal']]);
+            if ((int)$q->fetchColumn()>0) throw new Exception('Setoran pada periode yang jurnalnya sudah terkirim/disetujui tidak dapat dibatalkan.');
+            $q=$db->prepare("UPDATE kas_setoran_surplus SET status='dibatalkan',dibatalkan_oleh=?,dibatalkan_at=NOW(),alasan_batal=? WHERE id=? AND status='tercatat'");
+            $q->execute([(int)$_SESSION['user_id'],$reason,$id]);
+            $_SESSION['success']='Setoran surplus dibatalkan dengan jejak audit. Perbarui Jurnal Harian tanggal tersebut.';
+        }
+        $db->commit();
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $_SESSION['error']=$e->getMessage(); }
+    header('Location: cutoff_harian.php'); exit;
+}
 if ($schemaReady && $_SERVER['REQUEST_METHOD']==='POST' && (isset($_POST['terima_cutoff']) || isset($_POST['tolak_cutoff']))) {
     try {
         layananValidasiToken();
@@ -73,6 +115,9 @@ $rows=$schemaReady
 $jumlahMenunggu = count(array_filter($rows, static fn($r) => ($r['status'] ?? '') === 'terkirim'));
 $jumlahDiterima = count(array_filter($rows, static fn($r) => ($r['status'] ?? '') === 'diterima'));
 $jumlahDitolak = count(array_filter($rows, static fn($r) => ($r['status'] ?? '') === 'ditolak'));
+$surplusRows = $surplusSchemaReady
+    ? $db->query("SELECT s.*,u.nama_lengkap AS nama_admin FROM kas_setoran_surplus s LEFT JOIN users u ON u.id=s.dibuat_oleh ORDER BY s.tanggal DESC,s.id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC)
+    : [];
 $page_title='Cut Off Harian';$pageTitle='Cut Off Harian';$pageSubtitle='Penerimaan dan rekonsiliasi kas harian Teller';
 ?>
 <!doctype html>
@@ -91,6 +136,25 @@ $page_title='Cut Off Harian';$pageTitle='Cut Off Harian';$pageSubtitle='Penerima
         <a href="cutoff_bulanan.php"><i class="ti ti-calendar-month"></i> Bulanan</a>
     </nav>
     <section class="cutoff-hero"><div><div class="cutoff-kicker">ADMIN</div><h1>Cut Off Harian Teller</h1><p>Periksa ringkasan transaksi, kas fisik, dan selisih sebelum konfirmasi.</p></div><span class="cutoff-hero-icon"><i class="ti ti-report-money"></i></span></section>
+    <section class="card cutoff-admin-card mb-4">
+      <header class="cutoff-admin-card-head"><div><h2>Setoran Surplus ke Rekening Kantor</h2><p>Catat setoran aktual dari uang lebih di laci. Jurnal akan mencatat Bank masuk dan Kas Tunai keluar pada tanggal setoran.</p></div><span class="cutoff-admin-range"><i class="ti ti-building-bank"></i> Admin</span></header>
+      <?php if (!$surplusSchemaReady): ?><div class="alert alert-warning m-3 mb-0">Fitur belum aktif. Jalankan database/migrations/MIGRASI_UNIVERSAL.sql.</div><?php else: ?>
+      <form method="post" class="p-3 pt-0">
+        <?= layananToken() ?><input type="hidden" name="surplus_insert" value="1">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-2"><label class="form-label" for="surplusDate">Tanggal setoran</label><input class="form-control" type="date" id="surplusDate" name="tanggal" max="<?= htmlspecialchars(date('Y-m-d'),ENT_QUOTES,'UTF-8') ?>" value="<?= htmlspecialchars(date('Y-m-d'),ENT_QUOTES,'UTF-8') ?>" required></div>
+          <div class="col-md-2"><label class="form-label" for="surplusAmount">Nominal</label><input class="form-control" type="number" id="surplusAmount" name="nominal" min="1" step="0.01" required></div>
+          <div class="col-md-3"><label class="form-label" for="surplusBank">Rekening tujuan</label><input class="form-control" type="text" id="surplusBank" name="rekening_tujuan" maxlength="120" placeholder="Contoh: BRI Koperasi" required></div>
+          <div class="col-md-2"><label class="form-label" for="surplusReference">No. referensi</label><input class="form-control" type="text" id="surplusReference" name="referensi" maxlength="100" placeholder="Opsional"></div>
+          <div class="col-md-3"><label class="form-label" for="surplusNote">Catatan</label><input class="form-control" type="text" id="surplusNote" name="catatan" maxlength="500" placeholder="Contoh: setoran surplus laci" required></div>
+          <div class="col-12"><button class="btn btn-success" type="submit"><i class="ti ti-transfer me-1"></i>Catat Setoran Surplus</button><small class="text-muted ms-2">Catat setelah transfer benar-benar dilakukan. Setoran akan mengurangi saldo laci pada jurnal tanggal ini.</small></div>
+        </div>
+      </form>
+      <div class="table-responsive cutoff-admin-table-wrap"><table class="table table-hover align-middle mb-0 cutoff-admin-table"><thead><tr><th>Tanggal</th><th>Nominal</th><th>Rekening tujuan</th><th>Referensi / Catatan</th><th>Status</th><th>Dicatat oleh</th><th>Aksi</th></tr></thead><tbody>
+      <?php foreach($surplusRows as $surplusRow): ?><tr><td><?= htmlspecialchars((string)$surplusRow['tanggal'],ENT_QUOTES,'UTF-8') ?></td><td class="text-end fw-semibold"><?= formatRupiah((float)$surplusRow['nominal']) ?></td><td><?= htmlspecialchars((string)$surplusRow['rekening_tujuan'],ENT_QUOTES,'UTF-8') ?></td><td><?= htmlspecialchars(trim((string)$surplusRow['referensi'].(trim((string)$surplusRow['referensi'])!==''?' · ':'').(string)$surplusRow['catatan']),ENT_QUOTES,'UTF-8') ?></td><td><span class="badge <?= $surplusRow['status']==='tercatat'?'bg-success':'bg-secondary' ?>"><?= $surplusRow['status']==='tercatat'?'Tercatat':'Dibatalkan' ?></span><?php if ($surplusRow['status']==='dibatalkan' && !empty($surplusRow['alasan_batal'])): ?><small class="d-block text-muted"><?= htmlspecialchars((string)$surplusRow['alasan_batal'],ENT_QUOTES,'UTF-8') ?></small><?php endif; ?></td><td><?= htmlspecialchars((string)($surplusRow['nama_admin']??'Admin'),ENT_QUOTES,'UTF-8') ?></td><td><?php if ($surplusRow['status']==='tercatat'): ?><form method="post" onsubmit="return confirm('Batalkan catatan setoran ini? Jurnal akan berubah dan perlu diperbarui.');" class="d-flex gap-1"><?= layananToken() ?><input type="hidden" name="surplus_cancel" value="1"><input type="hidden" name="surplus_id" value="<?= (int)$surplusRow['id'] ?>"><input class="form-control form-control-sm" name="alasan_batal" maxlength="500" placeholder="Alasan pembatalan" required><button class="btn btn-sm btn-outline-danger" type="submit" aria-label="Batalkan setoran">Batalkan</button></form><?php else: ?>—<?php endif; ?></td></tr><?php endforeach; ?>
+      </tbody></table></div><?php if (!$surplusRows): ?><p class="text-muted p-3 mb-0">Belum ada riwayat setoran surplus.</p><?php endif; ?>
+      <?php endif; ?>
+    </section>
     <section class="cutoff-admin-stats" aria-label="Ringkasan cut off">
         <article class="cutoff-admin-stat"><span class="cutoff-admin-stat-icon is-pending"><i class="ti ti-clock"></i></span><div><small>Menunggu diperiksa</small><strong><?= $jumlahMenunggu ?></strong></div></article>
         <article class="cutoff-admin-stat"><span class="cutoff-admin-stat-icon is-accepted"><i class="ti ti-circle-check"></i></span><div><small>Sudah diterima</small><strong><?= $jumlahDiterima ?></strong></div></article>

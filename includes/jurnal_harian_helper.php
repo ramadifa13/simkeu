@@ -58,6 +58,20 @@ function jurnalHarianSumber(PDO $db,string $tanggal): array
         ];
     }
 
+    if (cutoffHarianSurplusSchemaAda($db)) {
+        $q=$db->prepare("SELECT id,nominal,rekening_tujuan,referensi,tanggal FROM kas_setoran_surplus WHERE tanggal=? AND status='tercatat' ORDER BY id");
+        $q->execute([$tanggal]);
+        foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){
+            $description='Setoran surplus laci ke rekening kantor - '.trim((string)$row['rekening_tujuan']);
+            if(trim((string)$row['referensi'])!=='') $description.=' ('.trim((string)$row['referensi']).')';
+            $events[]=[
+                'source_key'=>'surplus:setoran:'.(int)$row['id'],'waktu'=>date('H:i:s',strtotime((string)$row['tanggal'])),
+                'keterangan'=>$description,'debit_akun'=>'Bank (Transfer)','kredit_akun'=>'Kas Tunai',
+                'jumlah'=>(float)$row['nominal'],'metode'=>'Transfer','is_koreksi'=>0,
+            ];
+        }
+    }
+
     $q=$db->prepare("SELECT p.id,p.kode_pinjaman,p.jumlah_pinjaman,p.tanggal_pencairan,a.nama_lengkap
         FROM pinjaman p JOIN anggota a ON a.id=p.anggota_id
         WHERE p.tanggal_pencairan=? AND p.status IN ('aktif','lunas','macet','reschedule')

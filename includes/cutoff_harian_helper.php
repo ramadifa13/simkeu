@@ -35,6 +35,7 @@ function cutoffHarianRingkasan(PDO $db, string $tanggal): array
         'pencairan'=>['label'=>'Pencairan Pinjaman Baru (Keluar)','count'=>0,'amount'=>0.0],
         'penarikan'=>['label'=>'Penarikan Simpanan (Keluar)','count'=>0,'amount'=>0.0],
         'denda'=>['label'=>'Denda Masuk','count'=>0,'amount'=>0.0],
+        'surplus_setor'=>['label'=>'Setoran Surplus ke Rekening Kantor (Keluar)','count'=>0,'amount'=>0.0],
         'lain_masuk'=>['label'=>'Penerimaan Kas Lain','count'=>0,'amount'=>0.0],
         'lain_keluar'=>['label'=>'Pengeluaran Kas Lain','count'=>0,'amount'=>0.0],
     ];
@@ -84,6 +85,17 @@ function cutoffHarianRingkasan(PDO $db, string $tanggal): array
     $data['pencairan']['amount'] = max((float)$pencairanRow[1], $pencairanDalamKas);
     $totalKeluarKas += $data['pencairan']['amount'];
 
+    // Setoran surplus adalah perpindahan kas fisik ke bank pada tanggal setoran.
+    // Saldo laci berkurang, sementara jurnal mencatat saldo bank bertambah.
+    if (cutoffHarianSurplusSchemaAda($db)) {
+        $surplus = $db->prepare("SELECT COUNT(*),COALESCE(SUM(nominal),0) FROM kas_setoran_surplus WHERE tanggal=? AND status='tercatat'");
+        $surplus->execute([$tanggal]);
+        $surplusRow = $surplus->fetch(PDO::FETCH_NUM) ?: [0,0];
+        $data['surplus_setor']['count'] = (int)$surplusRow[0];
+        $data['surplus_setor']['amount'] = (float)$surplusRow[1];
+        $totalKeluarKas += (float)$surplusRow[1];
+    }
+
     return [
         'items'=>$data,
         // Gross penerimaan tetap terlihat; transfer ditampilkan terpisah dan dikeluarkan
@@ -95,6 +107,12 @@ function cutoffHarianRingkasan(PDO $db, string $tanggal): array
         'saldo_kas_bersih'=>($totalMasukKas-$transferMasuk)-$totalKeluarKas,
         'test_fixture'=>$testFixture,
     ];
+}
+
+function cutoffHarianSurplusSchemaAda(PDO $db): bool
+{
+    $q = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='kas_setoran_surplus'");
+    return (int)$q->fetchColumn() > 0;
 }
 
 /** Return the only permitted opening balance for a cutoff date, or null if blocked. */
@@ -111,11 +129,16 @@ function cutoffHarianSaldoAwal(PDO $db, string $tanggal): ?float
     $previous = $cutoff->fetch(PDO::FETCH_ASSOC);
     if ($previous) {
         if ($previous['status'] !== 'diterima') return null;
+        $surplusActivity = cutoffHarianSurplusSchemaAda($db)
+            ? " + (SELECT COUNT(*) FROM kas_setoran_surplus ss WHERE ss.tanggal>? AND ss.tanggal<? AND ss.status='tercatat')"
+            : '';
         $activity = $db->prepare("SELECT
             (SELECT COUNT(*) FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id
              WHERE DATE(k.tanggal)>? AND DATE(k.tanggal)<? AND sa.id IS NULL)
-            + (SELECT COUNT(*) FROM pinjaman p WHERE p.tanggal_pencairan>? AND p.tanggal_pencairan<? AND p.status IN ('aktif','lunas','macet','reschedule'))");
-        $activity->execute([$previous['tanggal'],$tanggal,$previous['tanggal'],$tanggal]);
+            + (SELECT COUNT(*) FROM pinjaman p WHERE p.tanggal_pencairan>? AND p.tanggal_pencairan<? AND p.status IN ('aktif','lunas','macet','reschedule'))".$surplusActivity);
+        $activityParams=[$previous['tanggal'],$tanggal,$previous['tanggal'],$tanggal];
+        if ($surplusActivity!=='') array_push($activityParams,$previous['tanggal'],$tanggal);
+        $activity->execute($activityParams);
         if ((int)$activity->fetchColumn() > 0) return null;
         return (float)$previous['saldo_fisik'];
     }
@@ -123,11 +146,16 @@ function cutoffHarianSaldoAwal(PDO $db, string $tanggal): ?float
     // Opening hanya menjadi saldo awal bila belum ada aktivitas operasional pada
     // hari-hari sesudahnya. Jika ada aktivitas tanpa Cut Off yang disetujui, blokir.
     if ((string)$baseline['tanggal_efektif'] < $tanggal) {
+        $surplusActivity = cutoffHarianSurplusSchemaAda($db)
+            ? " + (SELECT COUNT(*) FROM kas_setoran_surplus ss WHERE ss.tanggal>=? AND ss.tanggal<? AND ss.status='tercatat')"
+            : '';
         $activity = $db->prepare("SELECT
             (SELECT COUNT(*) FROM kas k LEFT JOIN kas_saldo_awal sa ON sa.kas_id=k.id
              WHERE DATE(k.tanggal)>=? AND DATE(k.tanggal)<? AND sa.id IS NULL)
-            + (SELECT COUNT(*) FROM pinjaman p WHERE p.tanggal_pencairan>=? AND p.tanggal_pencairan<? AND p.status IN ('aktif','lunas','macet','reschedule'))");
-        $activity->execute([$baseline['tanggal_efektif'],$tanggal,$baseline['tanggal_efektif'],$tanggal]);
+            + (SELECT COUNT(*) FROM pinjaman p WHERE p.tanggal_pencairan>=? AND p.tanggal_pencairan<? AND p.status IN ('aktif','lunas','macet','reschedule'))".$surplusActivity);
+        $activityParams=[$baseline['tanggal_efektif'],$tanggal,$baseline['tanggal_efektif'],$tanggal];
+        if ($surplusActivity!=='') array_push($activityParams,$baseline['tanggal_efektif'],$tanggal);
+        $activity->execute($activityParams);
         if ((int)$activity->fetchColumn() > 0) return null;
     }
 

@@ -48,6 +48,14 @@ if ($cutoffKasBulanan && $cutoffKasBulanan['status'] === 'diterima') {
         if (isset($automatic[$key])) $automatic[$key] = (float)($week['saldo_akhir'] ?? 0);
     }
     $automatic['transfer'] = (float)$cutoffKasBulanan['transfer_non_tunai'];
+    $surplusTable = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='kas_setoran_surplus'");
+    if ((int)$surplusTable->fetchColumn() > 0) {
+        $qSurplusTransfer=$db->prepare("SELECT COALESCE(SUM(s.nominal),0) FROM kas_setoran_surplus s
+            JOIN teller_cutoff_harian c ON c.tanggal=s.tanggal AND c.status='diterima'
+            WHERE s.tanggal>=? AND s.tanggal<=? AND s.status='tercatat'");
+        $qSurplusTransfer->execute([$awalBulan,$akhirBulan]);
+        $automatic['transfer'] += (float)$qSurplusTransfer->fetchColumn();
+    }
 }
 $qBunga = $db->prepare("SELECT jp.memerlukan_jaminan,COALESCE(SUM(a.bunga),0) AS total_bunga
     FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id

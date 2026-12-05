@@ -72,7 +72,15 @@ $page_title=$title;$pageTitle=$title;$pageSubtitle=$weekly?'Rekap Cut Off Harian
 <title><?=htmlspecialchars($title,ENT_QUOTES,'UTF-8')?></title><?php include __DIR__.'/layout/assets.php';?>
 <link rel="stylesheet" href="../assets/css/cutoff-harian.css?v=10">
 <style>.cp-wrap{max-width:1200px;margin:auto;padding:18px}.cp-card{background:#fff;border:1px solid #e2e8e5;border-radius:16px;padding:20px;margin-bottom:16px}.cp-table td,.cp-table th{vertical-align:middle}.cp-muted{color:#64748b;font-size:.9rem}.cp-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#f5f8f7;border-radius:12px;padding:14px}.cp-summary strong{display:block}.cp-summary small{color:#64748b}.cp-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}</style></head>
-<body><?php include __DIR__.'/layout/shell_start.php';?><main class="cp-wrap">
+<body>
+<div class="modal fade" id="periodDetailModal" tabindex="-1" aria-labelledby="periodDetailTitle" aria-hidden="true" data-bs-keyboard="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title h5" id="periodDetailTitle">Rincian periode</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+    <div class="modal-body"><div class="table-responsive"><table class="table table-sm align-middle"><thead id="periodDetailHead"></thead><tbody id="periodDetailBody"></tbody></table></div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button></div>
+  </div></div>
+</div>
+<?php include __DIR__.'/layout/shell_start.php';?><main class="cp-wrap">
 <?php if($error):?><div class="alert alert-danger"><?=htmlspecialchars($error,ENT_QUOTES,'UTF-8')?></div><?php endif;?>
 <?php if($success):?><div class="alert alert-success"><?=htmlspecialchars($success,ENT_QUOTES,'UTF-8')?></div><?php endif;?>
 <nav class="cutoff-period-tabs"><a href="cutoff_harian.php">Harian</a><a class="<?=$weekly?'is-active':''?>" href="cutoff_mingguan.php">Mingguan</a><a class="<?=$weekly?'':'is-active'?>" href="cutoff_bulanan.php">Bulanan</a></nav>
@@ -107,16 +115,15 @@ $page_title=$title;$pageTitle=$title;$pageSubtitle=$weekly?'Rekap Cut Off Harian
 <?php if(!$rows):?><tr><td colspan="<?=$isAdminUser?8:7?>" class="text-center text-secondary py-4">Belum ada riwayat.</td></tr><?php endif;?>
 </tbody></table></div></section>
 
-<div class="modal fade" id="periodDetailModal" tabindex="-1" aria-labelledby="periodDetailTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
-  <div class="modal-header"><h2 class="modal-title h5" id="periodDetailTitle">Rincian periode</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
-  <div class="modal-body"><div class="table-responsive"><table class="table table-sm align-middle"><thead id="periodDetailHead"></thead><tbody id="periodDetailBody"></tbody></table></div></div>
-  <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button></div>
-</div></div></div>
 </main><?php include __DIR__.'/layout/shell_end.php';?>
 <script>
-document.querySelectorAll('.js-period-eye').forEach(function(button){button.addEventListener('click',function(){
-  var item;try{item=JSON.parse(button.dataset.detail||'{}')}catch(e){return;}
-  var summary=item.ringkasan_json?JSON.parse(item.ringkasan_json||'{}'):item;
+document.addEventListener('click',function(event){var button=event.target.closest('.js-period-eye');if(!button)return;
+  var item,summary;try{item=JSON.parse(button.dataset.detail||'{}');summary=item.ringkasan_json?JSON.parse(item.ringkasan_json||'{}'):item;}catch(e){
+    document.getElementById('periodDetailTitle').textContent='Rincian tidak dapat dibaca';
+    document.getElementById('periodDetailHead').replaceChildren();
+    var body=document.getElementById('periodDetailBody');body.replaceChildren();var tr=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=8;cell.className='text-danger';cell.textContent='Data rincian rusak atau formatnya tidak dikenal. Muat ulang halaman.';tr.appendChild(cell);body.appendChild(tr);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('periodDetailModal')).show();return;
+  }
   var isWeek=button.dataset.kind==='mingguan';var entries=summary.cutoff_harian||summary.cutoff_mingguan||[];
   var columns=isWeek?['Tanggal','Status','Saldo awal','Masuk','Transfer','Keluar','Kas fisik']:['Pekan','Periode','Status','Saldo awal','Masuk','Transfer','Keluar','Saldo akhir'];
   var head=document.getElementById('periodDetailHead'),body=document.getElementById('periodDetailBody');head.replaceChildren();body.replaceChildren();
@@ -126,5 +133,5 @@ document.querySelectorAll('.js-period-eye').forEach(function(button){button.addE
   if(!entries.length){var tr=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=columns.length;cell.textContent='Belum ada rincian.';tr.appendChild(cell);body.appendChild(tr);}
   document.getElementById('periodDetailTitle').textContent=isWeek?'Rincian Cut Off Harian':'Rincian Cut Off Mingguan';
   bootstrap.Modal.getOrCreateInstance(document.getElementById('periodDetailModal')).show();
-});});
+});
 </script></body></html>

@@ -157,7 +157,11 @@ $page_title='Jurnal Harian';$pageTitle='Jurnal Harian';$pageSubtitle='Periksa da
                 <tr>
                     <td><?= htmlspecialchars(cutoffHarianNamaTanggal((string)$history['tanggal']),ENT_QUOTES,'UTF-8') ?></td>
                     <td><?= $history['status']==='draft'?'Draf':($history['status']==='terkunci'?'Terkunci':'Disetujui Admin') ?></td>
-                    <td><?= $history['cutoff_status']?htmlspecialchars((string)$history['cutoff_status'],ENT_QUOTES,'UTF-8'):'Belum dikirim' ?></td>
+                    <td><?php
+                        $cutoffStatusValue=(string)($history['cutoff_status']??'');
+                        $cutoffBadgeClass=match($cutoffStatusValue){'diterima'=>'text-bg-success','ditolak'=>'text-bg-danger','terkirim'=>'text-bg-warning',default=>'text-bg-secondary'};
+                        $cutoffStatusLabel=match($cutoffStatusValue){'diterima'=>'Diterima','ditolak'=>'Ditolak','terkirim'=>'Menunggu Admin',default=>'Belum dikirim'};
+                    ?><span class="badge <?= $cutoffBadgeClass ?>"><?= htmlspecialchars($cutoffStatusLabel,ENT_QUOTES,'UTF-8') ?></span></td>
                     <td><?= (int)$history['versi'] ?></td>
                     <td><a class="btn btn-sm btn-outline-success" href="jurnal_harian.php?tanggal=<?= rawurlencode((string)$history['tanggal']) ?>">Lihat jurnal</a></td>
                 </tr>

@@ -969,6 +969,25 @@ PREPARE cutoff_unique_date_stmt FROM @cutoff_unique_date_sql;
 EXECUTE cutoff_unique_date_stmt;
 DEALLOCATE PREPARE cutoff_unique_date_stmt;
 
+-- Setoran surplus laci ke rekening kantor. Admin records the actual bank deposit
+-- on its transaction date; the daily journal posts Dr Bank / Cr Kas Tunai.
+CREATE TABLE IF NOT EXISTS `kas_setoran_surplus` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `tanggal` DATE NOT NULL,
+  `nominal` DECIMAL(15,2) NOT NULL,
+  `rekening_tujuan` VARCHAR(120) NOT NULL,
+  `referensi` VARCHAR(100) NOT NULL DEFAULT '',
+  `catatan` VARCHAR(500) NOT NULL,
+  `status` ENUM('tercatat','dibatalkan') NOT NULL DEFAULT 'tercatat',
+  `dibuat_oleh` INT NOT NULL,
+  `dibuat_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `dibatalkan_oleh` INT NULL,
+  `dibatalkan_at` DATETIME NULL,
+  `alasan_batal` VARCHAR(500) NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_kas_setoran_surplus_tanggal` (`tanggal`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Administrable opening cash and auditable archive for the trial-period cash reset.
 -- Archived rows are retained outside the active cash ledger; member/loan ledgers are untouched.
 CREATE TABLE IF NOT EXISTS `kas_saldo_awal` (
