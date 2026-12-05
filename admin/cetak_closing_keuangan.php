@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../config/bootstrap.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../tcpdf/tcpdf.php';
+require_once __DIR__ . '/../includes/cutoff_harian_helper.php';
 if (!isLoggedIn() || !isAdmin()) {
     http_response_code(403);
     exit('Akses ditolak.');
@@ -12,10 +13,11 @@ if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulan)) {
     http_response_code(400);
     exit('Periode tidak valid.');
 }
+$contoh = $_SERVER['REQUEST_METHOD'] === 'GET' && (string)($_GET['contoh'] ?? '') === '1';
 $cutoffKasBulanan = null;
 $cutoffKasMingguan = [];
 $cekTabelCutoff = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='teller_closing_bulanan'");
-if ((int)$cekTabelCutoff->fetchColumn() > 0) {
+if (!$contoh && (int)$cekTabelCutoff->fetchColumn() > 0) {
     $qCutoff = $db->prepare('SELECT c.*,u.nama_lengkap AS nama_teller FROM teller_closing_bulanan c LEFT JOIN users u ON u.id=c.teller_id WHERE c.bulan=? LIMIT 1');
     $qCutoff->execute([$bulan]);
     $cutoffKasBulanan = $qCutoff->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -26,6 +28,22 @@ if ((int)$cekTabelCutoff->fetchColumn() > 0) {
         }
     }
 }
+$cutoffKasHarian = [];
+foreach ($cutoffKasMingguan as $week) {
+    $weekSnapshot = json_decode((string)($week['ringkasan_json'] ?? ''), true) ?: [];
+    foreach (($weekSnapshot['cutoff_harian'] ?? []) as $dailyRow) {
+        if (!empty($dailyRow['tanggal'])) $cutoffKasHarian[(string)$dailyRow['tanggal']] = $dailyRow;
+    }
+}
+if (!$contoh && !$cutoffKasHarian) {
+    $cekHarian = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='teller_cutoff_harian'");
+    if ((int)$cekHarian->fetchColumn() > 0) {
+        $qDaily = $db->prepare('SELECT * FROM teller_cutoff_harian WHERE tanggal BETWEEN ? AND ? ORDER BY tanggal');
+        $qDaily->execute([$bulan.'-01', date('Y-m-t', strtotime($bulan.'-01'))]);
+        foreach ($qDaily->fetchAll(PDO::FETCH_ASSOC) as $dailyRow) $cutoffKasHarian[(string)$dailyRow['tanggal']] = $dailyRow;
+    }
+}
+ksort($cutoffKasHarian);
 $fields = [
     'kas_minggu_1'=>'Kas Minggu 1','kas_minggu_2'=>'Kas Minggu 2',
     'kas_minggu_3'=>'Kas Minggu 3','kas_minggu_4'=>'Kas Minggu 4','kas_minggu_5'=>'Kas Minggu 5',
@@ -43,7 +61,27 @@ $ratios = [
 ];
 $preview = $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['preview']);
 $record = null;
-if ($preview) {
+if ($contoh) {
+    // Data ilustrasi untuk memeriksa tata letak PDF; tidak disimpan ke database.
+    $data = [
+        'kas_minggu_1'=>1000000,'kas_minggu_2'=>1200000,'kas_minggu_3'=>1400000,'kas_minggu_4'=>1500000,'kas_minggu_5'=>1550000,
+        'transfer'=>8000000,'piutang_agt'=>40000000,'piutang_agtj'=>20000000,'bunga_agt'=>2000000,'bunga_agtj'=>1000000,'inventaris'=>3500000,
+        'hutang_usaha'=>2000000,'shu_belum_dibagi'=>1150000,'cadangan_dana'=>68000000,
+        'biaya_gaji'=>1500000,'biaya_administrasi'=>250000,'biaya_perlengkapan'=>100000,'biaya_sewa'=>500000,'biaya_penyusutan'=>150000,
+        'pendapatan_jasa'=>4000000,
+        'rasio_piutang_lancar'=>92,'rasio_menunggak'=>8,'rasio_denda'=>2,'rasio_simpanan'=>15,'rasio_bunga'=>12,
+        'simpanan_per_jenis'=>[
+            ['nama'=>'Simpanan Pokok','nominal'=>2500000],
+            ['nama'=>'Simpanan Wajib','nominal'=>3750000],
+            ['nama'=>'Simpanan Sukarela','nominal'=>3750000],
+        ],
+    ];
+    $ttdBendahara = '';
+    $ttdPengurus = '';
+    $cutoffKasBulanan = null;
+    $cutoffKasMingguan = [];
+    $cutoffKasHarian = [];
+} elseif ($preview) {
     $data = [];
     foreach (array_merge($fields, $ratios) as $key => $label) {
         $raw = trim((string) ($_POST[$key] ?? '0'));
@@ -101,112 +139,88 @@ $koperasi = $q->fetch(PDO::FETCH_ASSOC) ?: ['nama'=>APP_NAME,'alamat'=>''];
 $pdf = new TCPDF('P','mm','A4',true,'UTF-8',false);
 $pdf->SetCreator(APP_NAME);
 $pdf->SetTitle('Closing Bulanan Keuangan '.$bulan);
-$pdf->SetMargins(15,14,15);
-$pdf->SetAutoPageBreak(true,18);
+$pdf->SetMargins(8,10,8);
+$pdf->SetAutoPageBreak(true,16);
 $pdf->AddPage();
+$contentW=194;
+$coopName=trim((string)($koperasi['nama']??''))?:APP_NAME;
+$coopAddress=trim((string)($koperasi['alamat']??''));
 $pdf->SetFillColor(5,72,52);
-$pdf->Rect(0,0,210,31,'F');
+$pdf->Rect(0,0,210,34,'F');
 $pdf->SetTextColor(255,255,255);
-$pdf->SetY(7);
+$pdf->SetXY(11,4);
 $pdf->SetFont('helvetica','B',15);
-$pdf->Cell(0,8,$koperasi['nama'],0,1,'C');
-$pdf->SetFont('helvetica','',10);
-$pdf->Cell(0,6,'CLOSING BULANAN · '.date('F Y',strtotime($bulan.'-01')),0,1,'C');
-$pdf->SetTextColor(30,50,43);
+$pdf->Cell(188,8,$coopName,0,1,'L');
+$pdf->SetX(11);$pdf->SetFont('helvetica','',8);
+$pdf->Cell(188,5,$coopAddress,0,1,'L');
+$pdf->SetX(11);$pdf->SetFont('helvetica','B',12);
+$pdf->Cell(188,8,'LAPORAN CLOSING BULANAN',0,1,'L');
+$pdf->SetTextColor(30,40,35);
 $pdf->SetY(36);
-$pdf->SetFont('helvetica','',9);
-$pdf->Cell(90,6,'Periode: '.$bulan,0,0);
-$pdf->Cell(0,6,'Tanggal laporan: '.$tanggal,0,1,'R');
-if ($record) {
-    $pdf->Cell(0,6,'Status: '.strtoupper($record['status']).(!empty($record['dikunci_oleh_nama'])?' · Dikunci oleh '.$record['dikunci_oleh_nama']:''),0,1);
-} else {
-    $pdf->Cell(0,6,'Status: PRATINJAU · belum disimpan',0,1);
-}
+$pdf->SetFillColor(255,244,184);
+$pdf->SetFont('helvetica','B',9);
+$balanceText=abs($selisih)<=0.01?'BALANCE':'SELISIH '.formatRupiah(abs($selisih));
+$pdf->Cell($contentW,8,'Periode '.$bulan.'  |  Total Aset '.formatRupiah($totalAset).'  |  Kewajiban + Modal '.formatRupiah($totalLiabilitas).'  |  '.$balanceText,0,1,'L',true);
+$pdf->SetFont('helvetica','',8);
+$pdf->Cell($contentW,6,'Status: '.($contoh?'CONTOH / PRATINJAU':($record?strtoupper((string)$record['status']):'PRATINJAU')).'  |  Tanggal cetak: '.$tanggal,0,1);
 
-$section = static function (TCPDF $pdf, string $title, array $keys, array $labels, array $data, ?string $totalLabel = null, ?float $total = null): void {
-    $pdf->Ln(2);
-    $pdf->SetFillColor(232,241,236);
-    $pdf->SetFont('helvetica','B',10);
-    $pdf->Cell(0,7,$title,0,1,'L',true);
-    $pdf->SetFont('helvetica','',9);
-    foreach ($keys as $key) {
-        $pdf->Cell(132,6,'  '.$labels[$key],0,0,'L');
-        $pdf->Cell(48,6,formatRupiah($data[$key] ?? 0),0,1,'R');
+$sectionTitle=static function(TCPDF $pdf,string $title,float $width):void{
+    $pdf->Ln(3);$pdf->SetTextColor(20,30,25);$pdf->SetFont('helvetica','B',10);
+    $pdf->Cell($width,6,$title,0,1,'L');
+};
+$rowsTable=static function(TCPDF $pdf,array $rows,float $width,bool $showTotal=false,?string $totalLabel=null,?float $total=null):void{
+    $left=$width-42;
+    $pdf->SetFillColor(5,72,52);$pdf->SetTextColor(255,255,255);$pdf->SetFont('helvetica','B',8);
+    $pdf->Cell($left,7,'POS LAPORAN',0,0,'L',true);$pdf->Cell(42,7,'NOMINAL',0,1,'R',true);
+    $pdf->SetTextColor(25,35,30);$pdf->SetFont('helvetica','',8);
+    foreach($rows as $row){
+        $pdf->Cell($left,6,'  '.(string)$row[0],0,0,'L');$pdf->Cell(42,6,formatRupiah($row[1]),0,1,'R');
     }
-    if ($totalLabel !== null) {
-        $pdf->SetFillColor(5,72,52);$pdf->SetTextColor(255,255,255);
-        $pdf->SetFont('helvetica','B',9);
-        $pdf->Cell(132,7,$totalLabel,0,0,'L',true);
-        $pdf->Cell(48,7,formatRupiah($total ?? 0),0,1,'R',true);
-        $pdf->SetTextColor(30,50,43);$pdf->SetFont('helvetica','',9);
+    if($showTotal){
+        $pdf->SetFillColor(255,244,184);$pdf->SetTextColor(20,30,25);$pdf->SetFont('helvetica','B',8);
+        $pdf->Cell($left,7,(string)$totalLabel,0,0,'L',true);$pdf->Cell(42,7,formatRupiah($total??0),0,1,'R',true);
     }
 };
-$section($pdf,'ASET / HARTA',$asetKeys,$fields,$data,'TOTAL ASET',$totalAset);
-if ($simpananRows) {
-    $pdf->Ln(2);$pdf->SetFillColor(232,241,236);$pdf->SetFont('helvetica','B',10);$pdf->Cell(0,7,'SIMPANAN ANGGOTA PER KATEGORI',0,1,'L',true);$pdf->SetFont('helvetica','',9);
-    foreach ($simpananRows as $simpananRow) {$pdf->Cell(132,6,'  '.(string)($simpananRow['nama']??'Simpanan'),0,0,'L');$pdf->Cell(48,6,formatRupiah($simpananRow['nominal']??0),0,1,'R');}
-}
-$section($pdf,'KEWAJIBAN + MODAL',$liabilitasKeys,$fields,$data,'TOTAL KEWAJIBAN + MODAL',$totalLiabilitas);
-$pdf->Ln(2);
-$pdf->SetFont('helvetica','B',10);
-$pdf->SetFillColor(abs($selisih)<=0.01?220:255,abs($selisih)<=0.01?241:232,abs($selisih)<=0.01?228:228);
-$pdf->Cell(132,8,'CEK BALANCE · Aset − Kewajiban + Modal',1,0,'L',true);
-$pdf->Cell(48,8,formatRupiah($selisih).(abs($selisih)<=0.01?' · BALANCE':' · SELISIH'),1,1,'R',true);
-$section($pdf,'PENGELUARAN OPERASIONAL',['biaya_gaji','biaya_administrasi','biaya_perlengkapan','biaya_sewa'],$fields,$data,'TOTAL BIAYA OPERASIONAL',$biayaOperasional);
-$section($pdf,'PENGELUARAN NON OPERASIONAL',['biaya_penyusutan'],$fields,$data,'TOTAL BIAYA NON OPERASIONAL',$biayaNonOperasional);
-$section($pdf,'RINGKASAN BULAN INI',['pendapatan_jasa'],$fields,$data);
-$pdf->SetFont('helvetica','',9);
-$pdf->Cell(132,6,'Total biaya operasional + non operasional',1,0);
-$pdf->Cell(48,6,formatRupiah($totalBiaya),1,1,'R');
-$pdf->SetFont('helvetica','B',10);
-$pdf->Cell(132,8,'LABA BERSIH BULAN INI',1,0);
-$pdf->Cell(48,8,formatRupiah($labaBersih),1,1,'R');
-$pdf->Ln(2);
-$pdf->SetFont('helvetica','B',10);
-$pdf->Cell(0,7,'Catatan / Rasio',0,1);
-$pdf->SetFont('helvetica','',9);
-foreach ($ratios as $key=>$label) $pdf->Cell(0,5,$label.': '.number_format((float)$data[$key],2,',','.').'%',0,1);
+$asetRows=[];foreach($asetKeys as $key)$asetRows[]=[$fields[$key],(float)$data[$key]];
+$sectionTitle($pdf,'A. ASET / HARTA',$contentW);$rowsTable($pdf,$asetRows,$contentW,true,'TOTAL ASET',$totalAset);
+$liabilitasRows=[];foreach($simpananRows as $row)$liabilitasRows[]=[(string)($row['nama']??'Simpanan'),(float)($row['nominal']??0)];
+foreach($liabilitasKeys as $key)$liabilitasRows[]=[$fields[$key],(float)$data[$key]];
+$sectionTitle($pdf,'B. KEWAJIBAN + MODAL',$contentW);$rowsTable($pdf,$liabilitasRows,$contentW,true,'TOTAL KEWAJIBAN + MODAL',$totalLiabilitas);
+$pdf->Ln(2);$pdf->SetFillColor(255,244,184);$pdf->SetTextColor(20,30,25);$pdf->SetFont('helvetica','B',9);
+$pdf->Cell(152,8,'CEK BALANCE: ASET = KEWAJIBAN + MODAL',0,0,'L',true);
+$pdf->Cell(42,8,formatRupiah(abs($selisih)).(abs($selisih)<=0.01?' - BALANCE':' - SELISIH'),0,1,'R',true);
+$opKeys=['biaya_gaji','biaya_administrasi','biaya_perlengkapan','biaya_sewa'];$opRows=[];foreach($opKeys as $key)$opRows[]=[$fields[$key],(float)$data[$key]];
+$sectionTitle($pdf,'C. PENGELUARAN OPERASIONAL',$contentW);$rowsTable($pdf,$opRows,$contentW,true,'TOTAL BIAYA OPERASIONAL',$biayaOperasional);
+$sectionTitle($pdf,'PENGELUARAN NON OPERASIONAL',$contentW);$rowsTable($pdf,[[$fields['biaya_penyusutan'],(float)$data['biaya_penyusutan']]],$contentW,true,'TOTAL BIAYA NON OPERASIONAL',$biayaNonOperasional);
+$sectionTitle($pdf,'D. RINGKASAN BULAN INI',$contentW);
+$rowsTable($pdf,[[$fields['pendapatan_jasa'],(float)$data['pendapatan_jasa']],['Biaya operasional + non operasional',$totalBiaya],['Laba Bersih Bulan Ini',$labaBersih]],$contentW);
+$pdf->Ln(2);$pdf->SetFont('helvetica','B',9);$pdf->Cell($contentW,6,'CATATAN / RASIO',0,1,'L');$pdf->SetFont('helvetica','',8);
+foreach($ratios as $key=>$label)$pdf->Cell($contentW,5,$label.': '.number_format((float)$data[$key],2,',','.').'%',0,1,'L');
 
-if ($cutoffKasBulanan) {
-    $pdf->Ln(3);
-    $pdf->SetFont('helvetica','B',10);
-    $pdf->SetFillColor(232,241,236);
-    $pdf->Cell(180,7,'REKAP CUT OFF MINGGUAN TELLER Â· STATUS '.strtoupper((string)$cutoffKasBulanan['status']),1,1,'L',true);
-    $pdf->SetFont('helvetica','',8);
-    $pdf->Cell(180,6,'Teller: '.($cutoffKasBulanan['nama_teller'] ?? 'Teller').' | Kas awal: '.formatRupiah($cutoffKasBulanan['saldo_awal']).' | Kas masuk: '.formatRupiah($cutoffKasBulanan['total_masuk']).' | Transfer: '.formatRupiah($cutoffKasBulanan['transfer_non_tunai']).' | Kas keluar: '.formatRupiah($cutoffKasBulanan['total_keluar']).' | Kas akhir: '.formatRupiah($cutoffKasBulanan['saldo_akhir']),1,1,'L');
-    $widths=[36,18,25,25,25,25,26];
-    $headers=['Periode','Status','Saldo awal','Masuk','Transfer','Keluar','Saldo akhir'];
-    $pdf->SetFont('helvetica','B',7);
-    foreach ($headers as $i=>$header) $pdf->Cell($widths[$i],6,$header,1,0,'C',true);
-    $pdf->Ln();
-    $pdf->SetFont('helvetica','',7);
-    foreach ($cutoffKasMingguan as $week) {
-        $periodText=substr((string)($week['periode_mulai']??''),5).' s.d. '.substr((string)($week['periode_selesai']??''),5);
-        $values=[$periodText,(string)($week['status']??'-'),formatRupiah($week['saldo_awal']??0),formatRupiah($week['total_masuk']??0),formatRupiah($week['transfer_non_tunai']??0),formatRupiah($week['total_keluar']??0),formatRupiah($week['saldo_akhir']??0)];
-        foreach ($values as $i=>$value) $pdf->Cell($widths[$i],6,$value,1,0,$i<2?'C':'R');
-        $pdf->Ln();
+if($cutoffKasBulanan){
+    $sectionTitle($pdf,'REKAP CUT OFF MINGGUAN TELLER - STATUS '.strtoupper((string)$cutoffKasBulanan['status']),$contentW);
+    $weeklyWidths=[38,21,18,27,27,27,36];$weeklyHeaders=['Periode','Status','Hari','Masuk','Transfer','Keluar','Saldo akhir'];
+    $pdf->SetFillColor(5,72,52);$pdf->SetTextColor(255,255,255);$pdf->SetFont('helvetica','B',7);
+    foreach($weeklyHeaders as $i=>$label)$pdf->Cell($weeklyWidths[$i],7,$label,0,0,'C',true);$pdf->Ln();
+    $pdf->SetTextColor(25,35,30);$pdf->SetFont('helvetica','',7);
+    foreach($cutoffKasMingguan as $week){
+        $values=[substr((string)($week['periode_mulai']??''),5).' - '.substr((string)($week['periode_selesai']??''),5),(string)($week['status']??'-'),(string)($week['jumlah_harian']??0),formatRupiah($week['total_masuk']??0),formatRupiah($week['transfer_non_tunai']??0),formatRupiah($week['total_keluar']??0),formatRupiah($week['saldo_akhir']??0)];
+        foreach($values as $i=>$value)$pdf->Cell($weeklyWidths[$i],6,$value,0,0,$i<3?'C':'R');$pdf->Ln();
     }
 }
-
-$pdf->Ln(8);
-if ($pdf->GetY()>240) $pdf->AddPage();
-$sigY=$pdf->GetY();
-$pdf->SetFont('helvetica','',9);
-$pdf->Cell(90,6,'Dibuat Oleh / Bendahara',0,0,'C');
-$pdf->Cell(90,6,'Disetujui Oleh / Pengurus Koperasi',0,1,'C');
+if($cutoffKasHarian){
+    if($pdf->GetY()>238)$pdf->AddPage();$sectionTitle($pdf,'LAMPIRAN - RINCIAN CUT OFF HARIAN',$contentW);
+    $dailyWidths=[38,22,27,27,23,28,29];$dailyHeaders=['Hari / tanggal','Status','Saldo awal','Masuk','Transfer','Keluar','Kas fisik'];
+    $pdf->SetFillColor(5,72,52);$pdf->SetTextColor(255,255,255);$pdf->SetFont('helvetica','B',7);
+    foreach($dailyHeaders as $i=>$label)$pdf->Cell($dailyWidths[$i],7,$label,0,0,'C',true);$pdf->Ln();
+    $pdf->SetTextColor(25,35,30);$pdf->SetFont('helvetica','',7);
+    foreach($cutoffKasHarian as $day){
+        $values=[cutoffHarianNamaTanggal((string)$day['tanggal']),(string)($day['status']??'-'),formatRupiah($day['saldo_awal']??0),formatRupiah($day['total_masuk']??0),formatRupiah($day['transfer_non_tunai']??0),formatRupiah($day['total_keluar']??0),formatRupiah($day['saldo_fisik']??0)];
+        foreach($values as $i=>$value)$pdf->Cell($dailyWidths[$i],6,$value,0,0,$i<2?'C':'R');$pdf->Ln();
+    }
+}
+$pdf->Ln(7);if($pdf->GetY()>244)$pdf->AddPage();$sigY=$pdf->GetY();$pdf->SetFont('helvetica','',9);
+$pdf->Cell(97,6,'Dibuat Oleh - Bendahara',0,0,'C');$pdf->Cell(97,6,'Disetujui Oleh - Pengurus Koperasi',0,1,'C');
 $signatures=[$ttdBendahara,$ttdPengurus];
-foreach ($signatures as $i=>$signature) {
-    $signature=preg_replace('/\s+/','',trim($signature));
-    if (preg_match('#^data:image/(jpeg|png);base64,([A-Za-z0-9+/=]+)$#',$signature,$m)) {
-        $binary=base64_decode($m[2],true);
-        $format=strtolower($m[1])==='png'?'PNG':'JPG';
-        if ($binary!==false&&strlen($binary)>100) $pdf->Image('@'.$binary,$i===0?38:128,$sigY+7,35,15,$format);
-    }
-}
-$pdf->SetY($sigY+25);
-$pdf->Cell(90,6,'( __________________________ )',0,0,'C');
-$pdf->Cell(90,6,'( __________________________ )',0,1,'C');
-$pdf->SetFont('helvetica','I',8);
-$pdf->Ln(3);
-$pdf->MultiCell(0,5,'Catatan: Seluruh pos diisi dari pembukuan dan dokumen pendukung periode yang dipilih. Angka contoh pada template Word tidak digunakan sebagai nilai otomatis.',0,'L');
-$pdf->Output('closing-bulanan-'.$bulan.'.pdf','I');
+foreach($signatures as $i=>$signature){$signature=preg_replace('/\s+/','',trim($signature));if(preg_match('#^data:image/(jpeg|png);base64,([A-Za-z0-9+/=]+)$#',$signature,$m)){$binary=base64_decode($m[2],true);$format=strtolower($m[1])==='png'?'PNG':'JPG';if($binary!==false&&strlen($binary)>100)$pdf->Image('@'.$binary,$i===0?38:135,$sigY+7,35,15,$format);}}
+$pdf->SetY($sigY+25);$pdf->Cell(97,6,'( __________________________ )',0,0,'C');$pdf->Cell(97,6,'( __________________________ )',0,1,'C');$pdf->Output('closing-bulanan-'.$bulan.'.pdf','I');
