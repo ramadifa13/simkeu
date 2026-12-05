@@ -103,13 +103,40 @@ if ($contoh) {
     $q->execute([$bulan]);
     $record = $q->fetch(PDO::FETCH_ASSOC) ?: null;
     if (!$record) {
-        http_response_code(404);
-        exit('Draft closing belum tersimpan. Gunakan tombol Pratinjau data saat ini dari formulir.');
+        // Periode lama tetap bisa dicetak sebagai pratinjau tanpa membuat draft/closing baru.
+        $data = array_fill_keys(array_merge(array_keys($fields), array_keys($ratios)), 0.0);
+        $awalBulan = $bulan . '-01';
+        $akhirBulan = date('Y-m-t', strtotime($awalBulan));
+        if ($cutoffKasBulanan && in_array((string)$cutoffKasBulanan['status'], ['terkirim','diterima'], true)) {
+            foreach ($cutoffKasMingguan as $index => $week) {
+                $key = 'kas_minggu_' . ((int)$index + 1);
+                if (array_key_exists($key, $data)) $data[$key] = (float)($week['saldo_akhir'] ?? 0);
+            }
+            $data['transfer'] = (float)($cutoffKasBulanan['transfer_non_tunai'] ?? 0);
+        }
+        $qBunga = $db->prepare("SELECT jp.memerlukan_jaminan,COALESCE(SUM(a.bunga),0) total_bunga FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE a.status='lunas' AND a.tanggal_bayar>=? AND a.tanggal_bayar<? GROUP BY jp.memerlukan_jaminan");
+        $qBunga->execute([$awalBulan,date('Y-m-d',strtotime($akhirBulan.' +1 day'))]);
+        $bungaDiterima=['agt'=>0.0,'agtj'=>0.0];
+        foreach($qBunga->fetchAll(PDO::FETCH_ASSOC) as $row){if(!empty($row['memerlukan_jaminan']))$bungaDiterima['agtj']=(float)$row['total_bunga'];else $bungaDiterima['agt']=(float)$row['total_bunga'];}
+        $data['pendapatan_jasa']=$bungaDiterima['agt']+$bungaDiterima['agtj'];
+        $qPiutangBunga=$db->prepare("SELECT jp.memerlukan_jaminan,COALESCE(SUM(a.bunga),0) total_bunga FROM angsuran a JOIN pinjaman p ON p.id=a.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE a.status<>'lunas' AND a.tanggal_jatuh_tempo<=? GROUP BY jp.memerlukan_jaminan");
+        $qPiutangBunga->execute([$akhirBulan]);
+        foreach($qPiutangBunga->fetchAll(PDO::FETCH_ASSOC) as $row){if(!empty($row['memerlukan_jaminan']))$data['bunga_agtj']=(float)$row['total_bunga'];else $data['bunga_agt']=(float)$row['total_bunga'];}
+        $qPiutang=$db->query("SELECT jp.memerlukan_jaminan,COALESCE(SUM(p.sisa_pokok),0) total_pokok FROM pinjaman p JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE p.status IN ('aktif','macet','reschedule') GROUP BY jp.memerlukan_jaminan");
+        foreach($qPiutang->fetchAll(PDO::FETCH_ASSOC) as $row){if(!empty($row['memerlukan_jaminan']))$data['piutang_agtj']=(float)$row['total_pokok'];else $data['piutang_agt']=(float)$row['total_pokok'];}
+        $qSimpanan=$db->prepare("SELECT js.id,js.nama_jenis,COALESCE(SUM(CASE WHEN t.jenis_transaksi='setoran' THEN t.jumlah WHEN t.jenis_transaksi='penarikan' THEN -t.jumlah ELSE 0 END),0) nominal FROM jenis_simpanan js LEFT JOIN transaksi t ON t.jenis_simpanan_id=js.id AND t.tanggal_transaksi>=? AND t.tanggal_transaksi<? AND t.jenis_transaksi IN ('setoran','penarikan') AND COALESCE(t.keterangan,'') NOT LIKE '%DIBATALKAN%' WHERE js.kode_jenis NOT IN ('ANG','BONUS','SHU') GROUP BY js.id,js.nama_jenis ORDER BY js.nama_jenis");
+        $qSimpanan->execute([$awalBulan,date('Y-m-d',strtotime($akhirBulan.' +1 day'))]);
+        $data['simpanan_per_jenis']=array_map(static fn($row)=>['id'=>(int)$row['id'],'nama'=>(string)$row['nama_jenis'],'nominal'=>(float)$row['nominal']],$qSimpanan->fetchAll(PDO::FETCH_ASSOC));
+        $qShu=$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shu_hak_pinjaman'");
+        if((int)$qShu->fetchColumn()>0)$data['shu_belum_dibagi']=(float)$db->query("SELECT COALESCE(SUM(h.jumlah),0) FROM shu_hak_pinjaman h JOIN pinjaman p ON p.id=h.pinjaman_id JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id WHERE h.status_bayar='belum' AND h.kategori_snapshot='anggota' AND h.jenis='pelunasan' AND p.status='lunas' AND jp.memerlukan_jaminan=0")->fetchColumn();
+        $ttdBendahara='';
+        $ttdPengurus='';
+    } else {
+        $data = json_decode((string) $record['data_json'], true);
+        if (!is_array($data)) $data = [];
+        $ttdBendahara = (string) ($record['ttd_bendahara'] ?? '');
+        $ttdPengurus = (string) ($record['ttd_pengurus'] ?? '');
     }
-    $data = json_decode((string) $record['data_json'], true);
-    if (!is_array($data)) $data = [];
-    $ttdBendahara = (string) ($record['ttd_bendahara'] ?? '');
-    $ttdPengurus = (string) ($record['ttd_pengurus'] ?? '');
 }
 $data = array_merge(array_fill_keys(array_merge(array_keys($fields), array_keys($ratios)), 0.0), $data);
 if ((float)$data['transfer']===0.0 && isset($data['bank_bri'])) $data['transfer']=(float)$data['bank_bri'];
