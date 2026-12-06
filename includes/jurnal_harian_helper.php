@@ -41,7 +41,8 @@ function jurnalHarianSumber(PDO $db,string $tanggal): array
         $type=(string)($row['jenis_transaksi']??'');
         $direction=(string)$row['jenis'];
         if($direction==='masuk'){
-            if(stripos($description,'Pembayaran denda')!==false) $counter='Pendapatan Denda + Admin';
+            if(stripos($description,'Setoran modal tambahan')!==false) $counter='Modal Tambahan';
+            elseif(stripos($description,'Pembayaran denda')!==false) $counter='Pendapatan Denda + Admin';
             elseif(stripos($description,'Pembayaran angsuran')!==false || $code==='ANG') $counter='Piutang Angsuran';
             elseif($type==='setoran'&&!in_array($code,['ANG','BONUS','SHU'],true)) $counter='Simpanan Anggota';
             else $counter='Penerimaan Kas Lain';

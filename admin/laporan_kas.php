@@ -264,6 +264,9 @@ $periodeLabel = (empty($start_date) && empty($end_date))
                         <p class="ui-dash-meta mb-0">Arus kas, pencairan pinjaman, dan waserda</p>
                     </div>
                     <div class="ui-dash-header-actions">
+                        <a href="kas_tambahan.php" class="btn btn-outline-primary btn-sm">
+                            <i class="ti ti-cash-banknote me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">Input Kas Tambahan</span>
+                        </a>
                         <a href="export_kas.php?<?php echo htmlspecialchars($exportQs); ?>" class="btn btn-outline-success btn-sm">
                             <i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">Excel</span>
                         </a>

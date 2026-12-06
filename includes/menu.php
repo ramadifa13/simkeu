@@ -121,7 +121,7 @@ function simkeu_menu_for_role(string $role): array
             ],
             [
                 'title' => 'Laporan', 'icon' => 'ti ti-chart-bar',
-                'pages' => ['laporan_harian.php', 'laporan_simpanan.php', 'laporan_transaksi.php', 'laporan_kas.php', 'laporan_pinjaman.php', 'laporan_angsuran.php', 'laporan_lunas.php', 'laporan_denda.php', 'closing_angsuran.php', 'closing_keuangan.php', 'laporan_laba.php'],
+                'pages' => ['laporan_harian.php', 'laporan_simpanan.php', 'laporan_transaksi.php', 'laporan_kas.php', 'kas_tambahan.php', 'laporan_pinjaman.php', 'laporan_angsuran.php', 'laporan_lunas.php', 'laporan_denda.php', 'closing_angsuran.php', 'closing_keuangan.php', 'laporan_laba.php'],
                 'children' => [
                     ['title' => 'Harian', 'icon' => 'ti ti-calendar-stats', 'href' => 'laporan_harian.php', 'pages' => ['laporan_harian.php']],
                     ['title' => 'Simpanan', 'icon' => 'ti ti-pig-money', 'href' => 'laporan_simpanan.php', 'pages' => ['laporan_simpanan.php']],
@@ -133,6 +133,7 @@ function simkeu_menu_for_role(string $role): array
                     ['title' => 'Laporan Closing', 'icon' => 'ti ti-report-money', 'href' => 'closing_keuangan.php', 'pages' => ['closing_keuangan.php']],
                     ['title' => 'Transaksi', 'icon' => 'ti ti-transfer', 'href' => 'laporan_transaksi.php', 'pages' => ['laporan_transaksi.php']],
                     ['title' => 'Kas', 'icon' => 'ti ti-wallet', 'href' => 'laporan_kas.php', 'pages' => ['laporan_kas.php']],
+                    ['title' => 'Kas Tambahan', 'icon' => 'ti ti-cash-banknote', 'href' => 'kas_tambahan.php', 'pages' => ['kas_tambahan.php']],
                     ['title' => 'Laba & Kas Pinjaman', 'icon' => 'ti ti-chart-histogram', 'href' => 'laporan_laba.php', 'pages' => ['laporan_laba.php']],
                 ],
             ],

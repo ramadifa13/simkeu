@@ -36,6 +36,7 @@ function cutoffHarianRingkasan(PDO $db, string $tanggal): array
         'penarikan'=>['label'=>'Penarikan Simpanan (Keluar)','count'=>0,'amount'=>0.0],
         'denda'=>['label'=>'Denda Masuk','count'=>0,'amount'=>0.0],
         'surplus_setor'=>['label'=>'Setoran Surplus ke Rekening Kantor (Keluar)','count'=>0,'amount'=>0.0],
+        'modal_tambahan'=>['label'=>'Tambahan Modal/Kas','count'=>0,'amount'=>0.0],
         'lain_masuk'=>['label'=>'Penerimaan Kas Lain','count'=>0,'amount'=>0.0],
         'lain_keluar'=>['label'=>'Pengeluaran Kas Lain','count'=>0,'amount'=>0.0],
     ];
@@ -55,7 +56,8 @@ function cutoffHarianRingkasan(PDO $db, string $tanggal): array
         if ($direction === 'masuk') {
             $totalMasukKas += $amount;
             if ((int)$row['non_tunai'] === 1) $transferMasuk += $amount;
-            if (stripos($description, 'Pembayaran denda') !== false) $key = 'denda';
+            if (stripos($description, 'Setoran modal tambahan') !== false) $key = 'modal_tambahan';
+            elseif (stripos($description, 'Pembayaran denda') !== false) $key = 'denda';
             elseif (stripos($description, 'Pembayaran angsuran') !== false || stripos($description, 'Pembayaran angsuran FIFO') !== false || $code === 'ANG') $key = 'angsuran';
             elseif ($type === 'setoran' && !in_array($code, ['ANG','BONUS','SHU'], true)) $key = 'simpanan';
             else $key = 'lain_masuk';
