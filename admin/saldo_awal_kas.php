@@ -10,7 +10,8 @@ if (!isLoggedIn() || !isAdmin()) {
 
 $error = '';
 $success = '';
-$defaultDate = '2026-12-07';
+$nominalSaldoAwal = 7000000.00;
+$defaultDate = date('Y-m-d');
 $tanggalOperasional = '2026-12-07';
 $tanggalMulai = (string)($_POST['tanggal_mulai'] ?? $_GET['tanggal_mulai'] ?? $defaultDate);
 $tanggalValid = static function (string $date): bool {
@@ -27,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
     try {
         layananValidasiToken();
         if (!$tanggalValid($tanggalMulai)) throw new RuntimeException('Tanggal mulai tidak valid.');
-        if ($tanggalMulai > date('Y-m-d')) throw new RuntimeException('Reset hanya dapat dijalankan pada tanggal efektif, setelah uang kas Rp1.000.000 tersedia. Siapkan backup sekarang dan jalankan reset pada awal hari mulai.');
+        if ($tanggalMulai > date('Y-m-d')) throw new RuntimeException('Reset hanya dapat dijalankan pada tanggal efektif, setelah uang kas Rp7.000.000 tersedia. Siapkan backup dan jalankan sebelum Teller mencatat transaksi pada tanggal mulai.');
         $note = trim((string)($_POST['catatan'] ?? ''));
         if (mb_strlen($note) < 5 || mb_strlen($note) > 500) throw new RuntimeException('Catatan wajib diisi (5–500 karakter).');
 
@@ -56,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
                 $approvedHistory->execute([$tanggalOperasional,$tanggalOperasional]);
                 if ((int)$approvedHistory->fetchColumn() > 0) throw new RuntimeException('Ada jurnal/Cut Off yang sudah disetujui Admin. Arsip tersebut permanen dan tidak dapat dihapus oleh reset uji.');
             }
-            if ((string)($_POST['uang_fisik_tersedia'] ?? '') !== '1') throw new RuntimeException('Konfirmasi bahwa uang kas fisik Rp1.000.000 tersedia pada tanggal mulai.');
+            if ((string)($_POST['uang_fisik_tersedia'] ?? '') !== '1') throw new RuntimeException('Konfirmasi bahwa uang kas fisik Rp7.000.000 tersedia pada tanggal mulai.');
             $futureCutoff = $db->prepare('SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal>=?');
             $futureCutoff->execute([$isTestRebase?$tanggalOperasional:$tanggalMulai]);
             if ((int)$futureCutoff->fetchColumn() > 0) throw new RuntimeException('Ada Cut Off pada atau setelah tanggal mulai. Periksa periode sebelum reset.');
@@ -113,19 +114,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
                 }
                 $db->prepare('DELETE FROM teller_cutoff_harian WHERE tanggal<?')->execute([$tanggalOperasional]);
             }
-            $openingNote = $note.'; kas fisik/modal tetap tersedia Rp1.000.000';
+            $openingNote = $note.'; kas fisik/modal tetap tersedia Rp7.000.000';
             $description = 'Saldo awal kas/modal tetap per '.$tanggalMulai.' — '.$openingNote;
             $insertKas = $db->prepare("INSERT INTO kas (transaksi_id,jenis,jumlah,saldo_sebelum,saldo_sesudah,keterangan,tanggal) VALUES (0,'masuk',?,0,?,?,?)");
-            $insertKas->execute([1000000.00,1000000.00,$description,$tanggalMulai.' 00:00:00']);
+            $insertKas->execute([$nominalSaldoAwal,$nominalSaldoAwal,$description,$tanggalMulai.' 00:00:00']);
             $kasId = (int)$db->lastInsertId();
             $openingExistsAtDate=$db->prepare('SELECT id FROM kas_saldo_awal WHERE tanggal_efektif=? FOR UPDATE');
             $openingExistsAtDate->execute([$tanggalMulai]);$openingId=$openingExistsAtDate->fetchColumn();
             if($openingId){
                 $opening=$db->prepare('UPDATE kas_saldo_awal SET nominal=?,kas_id=?,catatan=?,dibuat_oleh=? WHERE id=?');
-                $opening->execute([1000000.00,$kasId,$openingNote,(int)$_SESSION['user_id'],(int)$openingId]);
+                $opening->execute([$nominalSaldoAwal,$kasId,$openingNote,(int)$_SESSION['user_id'],(int)$openingId]);
             }else{
                 $opening=$db->prepare('INSERT INTO kas_saldo_awal (tanggal_efektif,nominal,kas_id,catatan,dibuat_oleh) VALUES (?,?,?,?,?)');
-                $opening->execute([$tanggalMulai,1000000.00,$kasId,$openingNote,(int)$_SESSION['user_id']]);
+                $opening->execute([$tanggalMulai,$nominalSaldoAwal,$kasId,$openingNote,(int)$_SESSION['user_id']]);
             }
             $existingLog=$db->prepare('SELECT id FROM kas_reset_harian_log WHERE tanggal_mulai=? FOR UPDATE');
             $existingLog->execute([$tanggalMulai]);$logId=$existingLog->fetchColumn();
@@ -137,7 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
                 $log->execute([$tanggalMulai,count($rows),$totalMasuk,$totalKeluar,$backupRef,$note,(int)$_SESSION['user_id']]);
             }
             $db->commit();
-            $_SESSION['success'] = ($isTestRebase?'Arsip kas uji coba diperbarui. ':'Mutasi kas masa percobaan berhasil diarsipkan. ').'Saldo awal Rp1.000.000 dicatat pada '.$tanggalMulai.'. Data pinjaman, angsuran, simpanan, anggota, dan sisa tagihan tetap.';
+            $_SESSION['success'] = ($isTestRebase?'Arsip kas uji coba diperbarui. ':'Mutasi kas masa percobaan berhasil diarsipkan. ').'Saldo awal Rp7.000.000 dicatat pada '.$tanggalMulai.'. Data pinjaman, angsuran, simpanan, anggota, dan sisa tagihan tetap.';
             header('Location: saldo_awal_kas.php?tanggal_mulai='.rawurlencode($tanggalMulai));
             exit;
         }
@@ -199,12 +200,12 @@ $page_title='Saldo Awal & Reset Kas';$pageTitle='Saldo Awal & Reset Kas';$pageSu
     <?php if ($error !== ''): ?><div class="alert alert-danger" role="alert"><?= htmlspecialchars($error,ENT_QUOTES,'UTF-8') ?></div><?php endif; ?>
     <section class="card mb-3"><div class="card-body">
         <h1 class="h2 mb-1">Persiapan saldo awal kas</h1>
-        <p class="text-secondary mb-3">Saldo awal yang disepakati Rp1.000.000. Mutasi kas masa percobaan akan diarsipkan agar dapat ditinjau, lalu dikeluarkan dari buku kas aktif. Data pinjaman, angsuran, simpanan, anggota, dan sisa tagihan tidak dihapus.</p>
+        <p class="text-secondary mb-3">Saldo awal yang disepakati Rp7.000.000. Mutasi kas masa percobaan akan diarsipkan agar dapat ditinjau, lalu dikeluarkan dari buku kas aktif. Data pinjaman, angsuran, simpanan, anggota, dan sisa tagihan tidak dihapus.</p>
         <?php if ($openingRow): ?>
             <div class="alert alert-success mb-0"><strong>Saldo awal sudah aktif:</strong> <?= formatRupiah((float)$openingRow['nominal']) ?> per <?= htmlspecialchars(cutoffHarianNamaTanggal((string)$openingRow['tanggal_efektif']),ENT_QUOTES,'UTF-8') ?>. Dicatat oleh <?= htmlspecialchars((string)($openingRow['nama_lengkap']??'Admin'),ENT_QUOTES,'UTF-8') ?>; <?= htmlspecialchars((string)$openingRow['catatan'],ENT_QUOTES,'UTF-8') ?></div>
             <?php if ($resetRow): ?><div class="alert alert-secondary mt-2 mb-0">Diarsipkan <?= (int)$resetRow['jumlah_baris'] ?> baris kas (masuk <?= formatRupiah((float)$resetRow['total_masuk']) ?>, keluar <?= formatRupiah((float)$resetRow['total_keluar']) ?>). Referensi backup: <?= htmlspecialchars((string)$resetRow['backup_referensi'],ENT_QUOTES,'UTF-8') ?>.</div><?php endif; ?>
         <?php elseif ($resetRow): ?>
-            <div class="alert alert-info mb-0">Mutasi sebelum <?= htmlspecialchars(cutoffHarianNamaTanggal($tanggalMulai),ENT_QUOTES,'UTF-8') ?> sudah diarsipkan: <?= (int)$resetRow['jumlah_baris'] ?> baris; masuk <?= formatRupiah((float)$resetRow['total_masuk']) ?>; keluar <?= formatRupiah((float)$resetRow['total_keluar']) ?>. Saldo awal Rp1.000.000 dipasang dalam transaksi reset yang sama.</div>
+            <div class="alert alert-info mb-0">Mutasi sebelum <?= htmlspecialchars(cutoffHarianNamaTanggal($tanggalMulai),ENT_QUOTES,'UTF-8') ?> sudah diarsipkan: <?= (int)$resetRow['jumlah_baris'] ?> baris; masuk <?= formatRupiah((float)$resetRow['total_masuk']) ?>; keluar <?= formatRupiah((float)$resetRow['total_keluar']) ?>. Saldo awal Rp7.000.000 dipasang dalam transaksi reset yang sama.</div>
         <?php elseif ($latestOpeningRow): ?>
             <div class="alert alert-info mb-0"><strong>Saldo awal sudah pernah ditetapkan:</strong> <?= formatRupiah((float)$latestOpeningRow['nominal']) ?> per <?= htmlspecialchars(cutoffHarianNamaTanggal((string)$latestOpeningRow['tanggal_efektif']),ENT_QUOTES,'UTF-8') ?> oleh <?= htmlspecialchars((string)($latestOpeningRow['nama_lengkap']??'Admin'),ENT_QUOTES,'UTF-8') ?>. Pengaturan ini tersimpan di database dan tidak diulang saat source code dipasang ulang.</div>
         <?php elseif ($latestResetRow): ?>
@@ -233,13 +234,13 @@ $page_title='Saldo Awal & Reset Kas';$pageTitle='Saldo Awal & Reset Kas';$pageSu
     <?php if (!$openingRow && !$resetRow && !$latestOpeningRow && !$latestResetRow): ?>
     <section class="card mb-3 border-warning"><div class="card-body">
         <h2 class="h3">2. Arsipkan kas percobaan dan mulai saldo baru</h2>
-        <p>Semua baris buku kas bertanggal sebelum tanggal mulai akan disalin ke arsip audit, lalu dikeluarkan dari buku kas aktif. Saldo pembukaan Rp1.000.000 dipasang dalam transaksi yang sama. Jalankan pada awal tanggal efektif setelah uang kas tersedia, sebelum Teller mencatat transaksi. Sistem membatalkan proses jika prasyarat tidak terpenuhi.</p>
+        <p>Semua baris buku kas bertanggal sebelum tanggal mulai akan disalin ke arsip audit, lalu dikeluarkan dari buku kas aktif. Saldo pembukaan Rp7.000.000 dipasang dalam transaksi yang sama. Jika transaksi kemarin masih merupakan masa percobaan, pilih tanggal mulai hari ini, pastikan kas fisik Rp7.000.000 tersedia, dan pastikan belum ada transaksi/Cut Off hari ini. Sistem membatalkan proses jika prasyarat tidak terpenuhi.</p>
         <form method="post" onsubmit="return confirm('Pastikan tanggal, jumlah baris, dan nilai pratinjau sudah benar. Arsip kas akan keluar dari buku kas aktif.');">
             <?= layananToken() ?><input type="hidden" name="tanggal_mulai" value="<?= htmlspecialchars($tanggalMulai,ENT_QUOTES,'UTF-8') ?>">
             <div class="mb-3"><label class="form-label" for="catatanReset">Catatan alasan pembersihan</label><textarea class="form-control" id="catatanReset" name="catatan" minlength="5" maxlength="500" required>Kas masa percobaan sebelum mulai Cut Off Harian</textarea></div>
             <div class="mb-3"><label class="form-label" for="backupReferensi">Nama/lokasi backup penuh database</label><input class="form-control" id="backupReferensi" name="backup_referensi" minlength="5" maxlength="500" placeholder="Contoh: backups/simkeu-before-cutoff-20261207.sql" required></div>
             <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="backupTerverifikasi" name="backup_terverifikasi" value="1" required><label class="form-check-label" for="backupTerverifikasi">Saya sudah memastikan backup tersebut dapat dipulihkan.</label></div>
-            <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="uangFisikTersedia" name="uang_fisik_tersedia" value="1" required><label class="form-check-label" for="uangFisikTersedia">Kas fisik Rp1.000.000 tersedia dan akan menjadi saldo awal pada tanggal mulai.</label></div>
+            <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="uangFisikTersedia" name="uang_fisik_tersedia" value="1" required><label class="form-check-label" for="uangFisikTersedia">Kas fisik Rp7.000.000 tersedia dan akan menjadi saldo awal pada tanggal mulai.</label></div>
             <div class="mb-3"><label class="form-label" for="konfirmasiReset">Ketik <code>BERSIHKAN KAS PERCOBAAN</code></label><input class="form-control" id="konfirmasiReset" name="konfirmasi" autocomplete="off" required></div>
             <button class="btn btn-warning" type="submit" name="arsipkan_kas_percobaan" value="1" <?= $tanggalMulai>date('Y-m-d')||$futureKasCount>0||$futureCutoffCount>0?'disabled':'' ?>>Arsipkan dan bersihkan mutasi kas</button>
             <?php if ($tanggalMulai>date('Y-m-d')): ?><small class="d-block text-secondary mt-2">Tombol aktif pada tanggal efektif <?= htmlspecialchars(cutoffHarianNamaTanggal($tanggalMulai),ENT_QUOTES,'UTF-8') ?>.</small><?php endif; ?>
@@ -252,13 +253,13 @@ $page_title='Saldo Awal & Reset Kas';$pageTitle='Saldo Awal & Reset Kas';$pageSu
 <?php if ($latestOpeningRow): ?>
 <section class="card mb-3 border-info"><div class="card-body">
     <h2 class="h3">Uji coba ulang saldo awal</h2>
-    <p>Arsipkan mutasi kas lama dan pasang kembali saldo uji Rp1.000.000 untuk tanggal pilihan. Data anggota, pinjaman, angsuran, simpanan, dan sisa tagihan tidak diubah. Buat backup database terbaru sebelum melanjutkan.</p>
-    <form method="post" onsubmit="return confirm('Mutasi kas lama akan masuk arsip dan saldo uji Rp1.000.000 akan dipasang kembali. Pastikan backup tersedia.');">
+    <p>Arsipkan mutasi kas uji lama dan pasang kembali saldo Rp7.000.000 untuk tanggal pilihan. Data anggota, pinjaman, angsuran, simpanan, dan sisa tagihan tidak diubah. Buat backup database terbaru sebelum melanjutkan.</p>
+    <form method="post" onsubmit="return confirm('Mutasi kas lama akan masuk arsip dan saldo Rp7.000.000 akan dipasang kembali. Pastikan backup tersedia.');">
         <?= layananToken() ?><input type="hidden" name="mode_reset" value="uji"><input type="hidden" name="tanggal_mulai" value="<?= htmlspecialchars($tanggalMulai,ENT_QUOTES,'UTF-8') ?>">
         <div class="mb-3"><label class="form-label" for="catatanRebase">Catatan pengujian</label><textarea class="form-control" id="catatanRebase" name="catatan" minlength="5" maxlength="500" required>Persiapan ulang saldo awal untuk pengujian Cut Off Harian</textarea></div>
         <div class="mb-3"><label class="form-label" for="backupRebase">Nama/lokasi backup database terbaru</label><input class="form-control" id="backupRebase" name="backup_referensi" minlength="5" maxlength="500" placeholder="Contoh: backups/backup-sebelum-uji-cutoff.sql" required></div>
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="backupRebaseOk" name="backup_terverifikasi" value="1" required><label class="form-check-label" for="backupRebaseOk">Saya sudah memastikan backup terbaru dapat dipulihkan.</label></div>
-        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="kasRebaseOk" name="uang_fisik_tersedia" value="1" required><label class="form-check-label" for="kasRebaseOk">Saldo kas uji Rp1.000.000 tersedia pada tanggal mulai.</label></div>
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="kasRebaseOk" name="uang_fisik_tersedia" value="1" required><label class="form-check-label" for="kasRebaseOk">Saldo kas Rp7.000.000 tersedia pada tanggal mulai.</label></div>
         <div class="mb-3"><label class="form-label" for="konfirmasiRebase">Ketik <code>BERSIHKAN KAS PERCOBAAN</code></label><input class="form-control" id="konfirmasiRebase" name="konfirmasi" autocomplete="off" required></div>
         <?php $rebaseBlocked=$tanggalMulai>date('Y-m-d')||$tanggalMulai>=$tanggalOperasional||$futureKasOperationalCount>0||$futureLiveCutoffCount>0; ?>
         <button class="btn btn-outline-warning" type="submit" name="arsipkan_kas_percobaan" value="1" <?= $rebaseBlocked?'disabled':'' ?>>Arsipkan kas lama &amp; pasang saldo uji</button>
