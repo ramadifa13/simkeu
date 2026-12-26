@@ -260,7 +260,7 @@ if ($_POST && isset($_POST['proses_pencairan'])) {
         $isiPerjanjian = $versi_perjanjian==='lengkap'?$aturan_surat['isi_lengkap']:$aturan_surat['isi_ringkas'];
         if ($adalah_gadai) {
             $tarifDendaMingguan = dendaPerHari($db,(float)$hitung_surat['pokok'],true);
-            $isiPerjanjian .= "\n\nKetentuan denda AGTJ: denda keterlambatan sebesar ".formatRupiah($tarifDendaMingguan)." per minggu untuk pinjaman ini. Keterlambatan 1 sampai 6 hari dibulatkan menjadi 1 minggu. Biaya pembiayaan mingguan dan biaya tenor merupakan komponen terpisah dari denda keterlambatan.";
+            $isiPerjanjian .= "\n\nKetentuan denda AGTJ: denda keterlambatan sebesar ".formatRupiah($tarifDendaMingguan)." per minggu untuk pinjaman ini. Keterlambatan 1 sampai 7 hari dihitung 1 minggu. Biaya pembiayaan mingguan dan biaya tenor merupakan komponen terpisah dari denda keterlambatan.";
         }
         $snapshot = [
             'koperasi'=>$koperasi, 'anggota'=>['nama'=>$pengajuan['nama_lengkap'],'kode'=>$adalah_gadai?($pengajuan['kode_anggota_jaminan'] ?: $pengajuan['kode_anggota']):$pengajuan['kode_anggota'],'nik'=>$pengajuan['ktp'],'alamat'=>$pengajuan['alamat'],'telepon'=>$pengajuan['telepon'],'tempat_lahir'=>$pengajuan['tempat_lahir'],'tanggal_lahir'=>$pengajuan['tanggal_lahir']],
@@ -269,6 +269,7 @@ if ($_POST && isset($_POST['proses_pencairan'])) {
             'jadwal_angsuran'=>$jadwal_surat,
             'jaminan'=>['ada'=>$adalah_gadai,'jenis'=>$pengajuan['jenis_barang'] ?? null,'detail'=>trim(($pengajuan['identitas_barang'] ?? '').' '.($pengajuan['deskripsi_barang'] ?? '')),'kapasitas_memori'=>$pengajuan['kapasitas_memori']??null,'nama_pemilik_stnk'=>$pengajuan['nama_pemilik_stnk']??null],
             'isi_perjanjian'=>$isiPerjanjian,
+            'tarif_denda'=>dendaPerHari($db,(float)$hitung_surat['pokok'],$adalah_gadai),
             'penandatangan'=>['nasabah'=>$pengajuan['nama_lengkap'],'teller'=>$nama_teller,'admin'=>$nama_admin_ttd,'jabatan_admin'=>$aturan_surat['jabatan_admin'],'saksi_1'=>$nama_saksi_1,'saksi_2'=>$nama_saksi_2],
             'foto'=>['pencairan'=>$foto_path,'barang'=>$foto_barang_path,'nasabah_barang'=>$foto_nasabah_barang_path], 'dibuat_pada'=>date('Y-m-d H:i:s')
         ];

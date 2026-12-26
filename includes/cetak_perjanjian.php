@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../tcpdf/tcpdf.php';
+require_once __DIR__ . '/perjanjian_pasal_produk.php';
 
 $pinjamanId = (int)$id;
 $kodeCek = trim((string)($_GET['kode'] ?? ''));
@@ -8,7 +9,9 @@ $kodeCek = trim((string)($_GET['kode'] ?? ''));
 // (kode PJN-…-0021 = pengajuan 21, nomor 021/SPHP = pinjaman 21; sering beda orang).
 $stmtPinjaman = $db->prepare("SELECT p.*, a.nama_lengkap, a.kode_anggota, a.kode_anggota_jaminan, a.ktp, a.alamat, a.telepon,
         a.tempat_lahir, a.tanggal_lahir, jp.nama_jenis, jp.memerlukan_jaminan, pp.tujuan_pinjaman,
-        j.kapasitas_memori AS jaminan_kapasitas_memori, j.nama_pemilik_stnk AS jaminan_nama_pemilik_stnk
+        j.jenis_barang AS jaminan_jenis_barang, j.identitas_barang AS jaminan_identitas_barang,
+        j.deskripsi_barang AS jaminan_deskripsi_barang, j.kapasitas_memori AS jaminan_kapasitas_memori,
+        j.nama_pemilik_stnk AS jaminan_nama_pemilik_stnk
     FROM pinjaman p
     JOIN anggota a ON a.id = p.anggota_id
     JOIN jenis_pinjaman jp ON jp.id = p.jenis_pinjaman_id
@@ -42,7 +45,9 @@ if (!$surat) {
 }
 $data = json_decode($surat['snapshot_json'], true);
 if (!is_array($data)) die('Arsip perjanjian tidak valid.');
-if (!empty($data['jaminan']['ada'])) {
+if (!empty($pinjamanLive['memerlukan_jaminan'])) {
+    $data['jaminan']['jenis'] = $data['jaminan']['jenis'] ?? ($pinjamanLive['jaminan_jenis_barang'] ?? '-');
+    $data['jaminan']['detail'] = $data['jaminan']['detail'] ?? trim(($pinjamanLive['jaminan_identitas_barang'] ?? '') . "\n" . ($pinjamanLive['jaminan_deskripsi_barang'] ?? ''));
     $data['jaminan']['kapasitas_memori'] = $data['jaminan']['kapasitas_memori'] ?? ($pinjamanLive['jaminan_kapasitas_memori'] ?? null);
     $data['jaminan']['nama_pemilik_stnk'] = $data['jaminan']['nama_pemilik_stnk'] ?? ($pinjamanLive['jaminan_nama_pemilik_stnk'] ?? null);
 }
@@ -64,14 +69,14 @@ if ($namaKoperasi === '') {
 $aturanSurat = pengaturanPerjanjian($db);
 $ppSnap = is_array($data['pihak_pertama'] ?? null) ? $data['pihak_pertama'] : [];
 $pp = [
-    'nama' => trim((string)($aturanSurat['nama_pihak_pertama'] ?? ''))
-        ?: trim((string)($ppSnap['nama'] ?? '')),
-    'nik' => trim((string)($aturanSurat['nik_pihak_pertama'] ?? ''))
-        ?: trim((string)($ppSnap['nik'] ?? '')),
-    'alamat' => trim((string)($aturanSurat['alamat_pihak_pertama'] ?? ''))
-        ?: trim((string)($ppSnap['alamat'] ?? '')),
-    'telepon' => trim((string)($aturanSurat['telepon_pihak_pertama'] ?? ''))
-        ?: trim((string)($ppSnap['telepon'] ?? '')),
+    'nama' => trim((string)($ppSnap['nama'] ?? ''))
+        ?: trim((string)($aturanSurat['nama_pihak_pertama'] ?? '')),
+    'nik' => trim((string)($ppSnap['nik'] ?? ''))
+        ?: trim((string)($aturanSurat['nik_pihak_pertama'] ?? '')),
+    'alamat' => trim((string)($ppSnap['alamat'] ?? ''))
+        ?: trim((string)($aturanSurat['alamat_pihak_pertama'] ?? '')),
+    'telepon' => trim((string)($ppSnap['telepon'] ?? ''))
+        ?: trim((string)($aturanSurat['telepon_pihak_pertama'] ?? '')),
 ];
 if ($pp['nama'] === '') {
     $pp['nama'] = $namaKoperasi;
@@ -137,7 +142,7 @@ $namaPengurus = $pp['nama'];
 
 // TTD pengurus: utamakan TTD di pengaturan/profil surat; fallback arsip.
 $ttdAdminLive = trim((string)($aturanSurat['ttd_admin'] ?? ''));
-if (!$tanpaArsip && $ttdAdminLive !== '') {
+if ($tanpaArsip && $ttdAdminLive !== '') {
     $surat['ttd_admin'] = $ttdAdminLive;
 }
 
@@ -158,58 +163,37 @@ $pdf->SetFooterMargin(8);
 $pdf->AddPage();
 $pdf->SetFont('dejavusans', '', 9.5);
 
-$html = '<div style="text-align:center"><b style="font-size:15px">SURAT PERJANJIAN PINJAMAN</b><br>'
-    . $e($namaKoperasi)
-    . '<br><small>No. ' . $e($surat['nomor_perjanjian']) . ' · Versi ' . ucfirst($e($surat['versi'])) . '</small></div><hr>';
+$html = '<div style="text-align:center"><b style="font-size:15px;text-decoration:underline">SURAT PERJANJIAN HUTANG PIUTANG</b><br>'
+    . 'Nomor: '.$e($surat['nomor_perjanjian'])
+    . '</div><p>Yang bertanda tangan di bawah ini:</p>';
 
-$html .= '<h4>PIHAK PERTAMA — PEMBERI PINJAMAN</h4>'
+$html .= '<h4>PIHAK PERTAMA - PIHAK YANG MEMBERI PINJAMAN</h4>'
     . '<table cellpadding="2" width="100%">'
     . $barisPdf('Nama', $e($pp['nama']))
     . $barisPdf('NIK', $e($pp['nik'] ?? ''))
+    . $barisPdf('Tempat/Tgl Lahir', '')
     . $barisPdf('Alamat', $e($pp['alamat'] ?? ''))
     . $barisPdf('No. HP', $e($pp['telepon'] ?? ''))
     . '</table>';
 
 $lahir = trim(($a['tempat_lahir'] ?? '') . (!empty($a['tanggal_lahir']) ? ', ' . date('d/m/Y', strtotime($a['tanggal_lahir'])) : ''));
-$html .= '<h4>PIHAK KEDUA — PENERIMA PINJAMAN</h4>'
+$html .= '<h4>PIHAK KEDUA - PIHAK YANG MENERIMA PINJAMAN</h4>'
     . '<table cellpadding="2" width="100%">'
     . $barisPdf('Nama', '<b>' . $e($a['nama']) . '</b>')
     . $barisPdf('Kode', $e($a['kode']))
     . $barisPdf('NIK', $e($a['nik']))
-    . $barisPdf('Tempat, Tgl Lahir', $e($lahir))
+    . $barisPdf('Tempat/Tgl Lahir', $e($lahir))
     . $barisPdf('Alamat', $e($a['alamat'] ?? ''))
     . $barisPdf('No. HP', $e($a['telepon'] ?? ''))
     . '</table>';
 
-$html .= '<h4>RINCIAN PINJAMAN</h4>'
-    . '<table cellpadding="2" width="100%">'
-    . $barisPdf('Jenis Pinjaman', $e($p['jenis']))
-    . $barisPdf('Nilai Pinjaman', '<b>' . $rp($p['jumlah']) . '</b>')
-    . $barisPdf('Tujuan Pinjaman', $e($p['tujuan'] ?? '-'))
-    . $barisPdf('Tenor', $e($p['tenor']) . ' bulan')
-    . $barisPdf('Frekuensi', $e($p['frekuensi']) . ' (' . $e($p['jumlah_cicilan'] ?? '') . ' kali)')
-    . $barisPdf('Bunga', $e($p['bunga']) . '%')
-    . $barisPdf('Total', $rp($p['total']))
-    . $barisPdf('Angsuran', $rp($p['angsuran']))
-    . $barisPdf('Pencairan', $e(date('d/m/Y', strtotime($p['tanggal_pencairan']))))
-    . $barisPdf('Jatuh Tempo', '<b>' . $e(date('d/m/Y', strtotime($p['jatuh_tempo']))) . '</b>')
-    . '</table>';
-if (!empty($data['jaminan']['ada'])) {
-    $detailJaminan=(string)($data['jaminan']['detail']??'');
-    $kapasitasMemori=trim((string)($data['jaminan']['kapasitas_memori']??''));
-    $pemilikStnk=trim((string)($data['jaminan']['nama_pemilik_stnk']??''));
-    $labelKapasitas=$kapasitasMemori!==''&&stripos($detailJaminan,'Kapasitas memori:')===false?'<br><b>Kapasitas memori:</b> '.$e($kapasitasMemori):'';
-    $labelStnk=$pemilikStnk!==''&&stripos($detailJaminan,'Nama pemilik STNK:')===false?'<br><b>Nama pemilik STNK:</b> '.$e($pemilikStnk):'';
-    $html .= '<h4>PASAL 3 - JAMINAN</h4><p>Sebagai jaminan atas hutang tersebut, PIHAK KEDUA menyerahkan jaminan berupa:<br><b>Jenis:</b> '
-        . $e($data['jaminan']['jenis']) . '<br>' . nl2br($e($detailJaminan))
-        . $labelKapasitas . $labelStnk
-        . '<br>Jaminan dikembalikan sepenuhnya setelah seluruh hutang dan bunga lunas 100%.</p>';
-    $html .= '<h4>PASAL 4 - WANPRESTASI</h4><p>Apabila pada waktu jatuh tempo PIHAK KEDUA tidak melunasi kewajibannya, PIHAK KEDUA diberikan batas waktu maksimal 3 (tiga) bulan untuk melunasi. Apabila sampai batas waktu tersebut kewajiban belum dilunasi, PIHAK PERTAMA berhak menjual atau mengalihkan jaminan untuk pelunasan hutang. Kelebihan hasil penjualan dikembalikan kepada PIHAK KEDUA; kekurangannya tetap menjadi kewajiban PIHAK KEDUA.</p>';
-    $html .= '<h4>PASAL 5 - PENYELESAIAN SENGKETA</h4><p>Perselisihan diselesaikan terlebih dahulu secara musyawarah mufakat. Jika tidak tercapai, diselesaikan melalui jalur hukum yang berlaku.</p>';
-} else {
-    $html .= '<h4>Ketentuan Perjanjian</h4><div style="line-height:1.5">' . nl2br($e($data['isi_perjanjian'])) . '</div>';
+$html .= !empty($pinjamanLive['memerlukan_jaminan'])?'<p>Kedua belah pihak sepakat mengadakan perjanjian hutang piutang dengan ketentuan sebagai berikut:</p>':'<p>Para pihak sepakat mengikatkan diri dalam Perjanjian Hutang Piutang dengan syarat-syarat sebagai berikut:</p>';
+{
+    $jaminanData=is_array($data['jaminan']??null)?$data['jaminan']:[];
+    $tarifDenda=(float)($data['tarif_denda']??dendaPerHari($db,$p['jumlah'],!empty($pinjamanLive['memerlukan_jaminan'])));
+    $hariAngsuran=(int)($p['hari_angsuran']??0);$namaHari=[1=>'Senin',2=>'Selasa',3=>'Rabu',4=>'Kamis',5=>'Jumat',6=>'Sabtu',7=>'Minggu'];
+    $html .= perjanjianPasalProduk(['jaminan'=>!empty($pinjamanLive['memerlukan_jaminan']),'pokok'=>$p['jumlah'],'denda'=>$tarifDenda,'mulai'=>date('d/m/Y',strtotime($p['tanggal_pencairan'])),'akhir'=>date('d/m/Y',strtotime($p['jatuh_tempo'])),'bunga_persen'=>$p['bunga'],'total_bunga'=>max(0,(float)$p['total']-(float)$p['jumlah']),'total'=>$p['total'],'jenis_barang'=>$jaminanData['jenis']??'-','detail_barang'=>$jaminanData['detail']??'','kapasitas_memori'=>$jaminanData['kapasitas_memori']??'','nama_pemilik_stnk'=>$jaminanData['nama_pemilik_stnk']??'','tujuan'=>$p['tujuan'],'tenor'=>$p['tenor'],'frekuensi'=>function_exists('labelFrekuensi')?labelFrekuensi($p['frekuensi']):$p['frekuensi'],'jumlah_cicilan'=>$p['jumlah_cicilan'],'angsuran'=>$p['angsuran'],'hari_angsuran'=>$namaHari[$hariAngsuran]??'-','persen_denda'=>$p['jumlah']>0?rtrim(rtrim(number_format($tarifDenda/$p['jumlah']*100,2,',','.'),'0'),','):'0']);
 }
-$html .= '<p>Dengan membubuhkan tanda tangan di bawah ini, para pihak menyatakan data telah dibaca dan disetujui.</p>';
 $tanggalSurat = !empty($p['tanggal_pencairan']) ? date('d/m/Y', strtotime($p['tanggal_pencairan'])) : date('d/m/Y');
 $tempatSurat = trim((string)($profilKoperasi['alamat'] ?? ($k['alamat'] ?? 'Mojokerto')));
 if ($tempatSurat === '') $tempatSurat = 'Mojokerto';
