@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/closing_metrics_helper.php';
+require_once __DIR__ . '/perjanjian_helper.php';
 if (!isLoggedIn() || !isAdmin()) {
     http_response_code(403);
     exit('Khusus Admin.');
@@ -79,6 +80,8 @@ $defaults = array_fill_keys(array_merge(array_keys($fields), array_keys($ratios)
 $defaults['simpanan_per_jenis'] = [];
 $defaults['catatan_transparan'] = [];
 $record = null;
+$aturanSurat = pengaturanPerjanjian($db);
+$namaPengurusDefault = trim((string)($aturanSurat['nama_pihak_pertama'] ?? ''));
 
 $compute = static function (array $data): array {
     $aset = array_sum(array_intersect_key($data, array_flip([
@@ -151,6 +154,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_closing_keuang
         }
         $data['simpanan_per_jenis'] = $automatic['simpanan_per_jenis'];
         $data['catatan_transparan'] = $closingMetrics;
+        $data['nama_pengurus'] = trim((string)($_POST['nama_pengurus'] ?? $namaPengurusDefault));
+        $data['nama_bendahara'] = trim((string)($_POST['nama_bendahara'] ?? ''));
+        if ($data['nama_pengurus'] === '') throw new RuntimeException('Nama Pengurus wajib tersedia dari pengaturan pihak pertama.');
+        if ($data['nama_bendahara'] === '') throw new RuntimeException('Nama Bendahara wajib diisi.');
         foreach ($ratios as $key => $label) {
             $raw = trim((string) ($_POST[$key] ?? '0'));
             if ($raw === '') $raw = '0';
@@ -289,7 +296,9 @@ $page_title = 'Laporan Closing';
                 </tbody></table></div></div>
             </div></section></div>
         </div>
-        <section class="card mt-3"><div class="card-header"><h2 class="h5 mb-0">Tanda tangan</h2><small class="text-muted">Opsional di aplikasi; PDF dapat dicetak untuk tanda tangan manual.</small></div><div class="card-body row g-3">
+        <section class="card mt-3"><div class="card-header"><h2 class="h5 mb-0">Tanda tangan</h2><small class="text-muted">Nama Pengurus mengikuti pengaturan pihak pertama. Nama Bendahara dapat disesuaikan.</small></div><div class="card-body row g-3">
+            <div class="col-md-6"><label class="form-label">Nama Bendahara</label><input class="form-control" name="nama_bendahara" value="<?= htmlspecialchars((string)($data['nama_bendahara'] ?? ''),ENT_QUOTES,'UTF-8') ?>" <?= $locked?'readonly':'' ?> required></div>
+            <div class="col-md-6"><label class="form-label">Nama Pengurus Koperasi</label><input class="form-control" name="nama_pengurus" value="<?= htmlspecialchars((string)($data['nama_pengurus'] ?? $namaPengurusDefault),ENT_QUOTES,'UTF-8') ?>" readonly></div>
             <?php foreach ([['bendahara','Bendahara'],['pengurus','Pengurus Koperasi']] as [$key,$label]): ?>
             <div class="col-md-6"><label class="form-label" for="canvas_<?php echo $key; ?>"><?php echo htmlspecialchars($label); ?></label><canvas id="canvas_<?php echo $key; ?>" width="700" height="180" style="width:100%;height:110px;border:1px solid #ced4da;border-radius:.5rem;background:#fff;touch-action:none" <?php echo $locked ? 'hidden' : ''; ?>></canvas><?php if ($locked && !empty($record['ttd_'.$key])): ?><img class="img-fluid border rounded" style="max-height:110px" src="<?php echo htmlspecialchars($record['ttd_'.$key], ENT_QUOTES, 'UTF-8'); ?>" alt="Tanda tangan <?php echo htmlspecialchars($label); ?>"><?php endif; ?><input type="hidden" name="ttd_<?php echo $key; ?>" id="ttd_<?php echo $key; ?>"><button type="button" class="btn btn-sm btn-outline-secondary mt-1" data-clear-signature="<?php echo $key; ?>" <?php echo $locked ? 'hidden' : ''; ?>>Hapus tanda tangan</button></div>
             <?php endforeach; ?>

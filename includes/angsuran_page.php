@@ -99,6 +99,15 @@ function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $met
     }
 
     if ($jumlahInput !== null && $jumlahInput > 0) {
+        // Pembayaran sebagian tetap memperbarui denda/status berdasarkan sisa tagihan.
+        // Denda tidak dicampur ke nominal setoran; penagihannya tetap melalui menu Denda.
+        $dendaSebagian = hitungDendaAngsuran($db, $a, $a['jumlah_pinjaman']);
+        $sisaSebelumBayar = max(0.0, (float)$a['jumlah_angsuran'] - (float)($a['jumlah_terbayar'] ?? 0));
+        $sisaSesudahBayar = max(0.0, $sisaSebelumBayar - $jumlahInput);
+        if ($sisaSesudahBayar > 0.005 && (string)$a['tanggal_jatuh_tempo'] < $tanggal_bayar) {
+            $db->prepare("UPDATE angsuran SET status='telat',denda=? WHERE id=? AND status<>'lunas'")
+                ->execute([(float)$dendaSebagian['denda'], $id]);
+        }
         $hasil = terapkanPembayaranAngsuran($db,(int)$a['pinjaman_id'],$jumlahInput,$user_id,$metode,'petugas',null,$idempotencyKey);
         if ($jumlahSimpanan > 0) catatTabunganDariAngsuran($db, $a, $jumlahSimpanan, $jenisSimpanan, $metode, $user_id, $waktu_proses, (int)$hasil['pembayaran_id']);
         $hasil['tabungan'] = $jumlahSimpanan;
@@ -1270,8 +1279,9 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                 <input type="text" class="form-control form-control-lg fw-semibold" id="bayar_total" readonly>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label" for="jumlah_bayar_fifo">Nominal setoran FIFO (opsional)</label>
-                                <input type="number" class="form-control" name="jumlah_bayar_fifo" id="jumlah_bayar_fifo" min="1" step="1" inputmode="numeric">
+                                <label class="form-label" for="jumlah_bayar_fifo">Nominal pembayaran aktual (opsional)</label>
+                                <input type="number" class="form-control" name="jumlah_bayar_fifo" id="jumlah_bayar_fifo" min="1" step="0.01" inputmode="decimal">
+                                <div class="form-text">Isi sesuai nominal yang benar-benar dibayar. Jika kurang dari tagihan, angsuran tetap memiliki sisa dan belum lunas.</div>
                                 <div class="form-text">Isi untuk mencatat pembayaran sebagian. Setoran dialokasikan ke angsuran tertua yang belum lunas.</div>
                             </div>
                         </section>

@@ -4,6 +4,8 @@ require_once __DIR__.'/../includes/auth.php';
 require_once __DIR__.'/../tcpdf/tcpdf.php';
 require_once __DIR__.'/../includes/closing_helper.php';
 require_once __DIR__.'/../includes/cutoff_harian_helper.php';
+require_once __DIR__.'/../includes/perjanjian_helper.php';
+require_once __DIR__.'/../includes/statement_pdf_helper.php';
 
 if(!isLoggedIn()||(!isAdmin()&&!isTeller())){http_response_code(403);exit('Akses ditolak.');}
 $bulan=(string)($_GET['bulan']??'');
@@ -35,15 +37,16 @@ if(!$cutoffDaily&&in_array('teller_cutoff_harian',$cutoffTables,true)){
 }
 ksort($cutoffDaily);
 
-$coop=$db->query('SELECT nama,alamat FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC)?:[];
+$coop=$db->query('SELECT nama,alamat,logo,logo_pdf FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC)?:[];
 $coopName=trim((string)($coop['nama']??''))?:APP_NAME;
 $coopAddress=trim((string)($coop['alamat']??''));
+$aturanSurat=pengaturanPerjanjian($db);$namaPengurus=trim((string)($aturanSurat['nama_pihak_pertama']??''));$logoPath=statementLogoPath($coop);
 $h=static fn($value)=>htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8');
 $pdf=new TCPDF('P','mm','A4',true,'UTF-8',false);
 $pdf->SetCreator($coopName);$pdf->SetTitle('Closing Angsuran '.$bulan);$pdf->SetMargins(12,12,12);$pdf->SetAutoPageBreak(true,18);$pdf->AddPage();
-$pdf->SetFillColor(5,72,52);$pdf->SetTextColor(255,255,255);$pdf->SetFont('helvetica','B',15);$pdf->Cell(186,10,$coopName,0,1,'L',true);
-if($coopAddress!==''){$pdf->SetFont('helvetica','',8);$pdf->Cell(186,5,$coopAddress,0,1,'L',true);}
-$pdf->SetFont('helvetica','B',12);$pdf->Cell(186,8,'LAPORAN CLOSING ANGSURAN',0,1,'L',true);$pdf->SetTextColor(30,50,43);
+$pdf->SetFillColor(5,72,52);$pdf->SetTextColor(255,255,255);$pdf->Rect(0,0,210,37,'F');if($logoPath!==''&&is_file($logoPath))$pdf->Image($logoPath,10,4,24,24,'','','',false,300);$pdf->SetXY(39,4);$pdf->SetFont('helvetica','B',15);$pdf->Cell(160,10,$coopName,0,1,'L',true);
+if($coopAddress!==''){$pdf->SetX(39);$pdf->SetFont('helvetica','',8);$pdf->Cell(160,5,$coopAddress,0,1,'L',true);}
+$pdf->SetX(39);$pdf->SetFont('helvetica','B',12);$pdf->Cell(160,8,'LAPORAN CLOSING ANGSURAN',0,1,'L',true);$pdf->SetTextColor(30,50,43);
 $pdf->SetFont('helvetica','',9);$pdf->Cell(186,6,'Periode: '.$bulan,0,1);$pdf->Cell(186,6,'Status: '.($header['status']??'Pratinjau'),0,1);
 $pdf->Cell(186,6,'Jumlah pembayaran: '.number_format((int)$hitung['jumlah'],0,',','.'),0,1);
 $nominal=$header&&$header['status']==='terkunci'?(float)$header['total_pembayaran']:(float)$hitung['total'];
@@ -88,5 +91,5 @@ if($cutoffDaily){
 $pdf->Ln(8);if($pdf->GetY()>245)$pdf->AddPage();$sigY=$pdf->GetY();$pdf->SetFont('helvetica','',9);$pdf->Cell(93,6,'Bendahara',0,0,'C');$pdf->Cell(93,6,'Pengurus Koperasi',0,1,'C');
 $signatures=[(string)($header['ttd_bendahara']??''),(string)($header['ttd_pengurus']??'')];
 foreach($signatures as $i=>$signature){$signature=preg_replace('/\s+/','',trim($signature));if(preg_match('#^data:image/(jpeg|png);base64,([A-Za-z0-9+/=]+)$#',$signature,$match)){$binary=base64_decode($match[2],true);if($binary!==false&&strlen($binary)>100)$pdf->Image('@'.$binary,$i===0?38:131,$sigY+7,35,15,strtoupper($match[1]));}}
-$pdf->SetY($sigY+27);$pdf->Cell(93,6,'( __________________________ )',0,0,'C');$pdf->Cell(93,6,'( __________________________ )',0,1,'C');
+$pdf->SetY($sigY+27);$pdf->Cell(93,6,'( Bendahara )',0,0,'C');$pdf->Cell(93,6,'( '.($namaPengurus!==''?$namaPengurus:'__________________________').' )',0,1,'C');
 $pdf->Output('closing-angsuran-'.$bulan.'.pdf','I');

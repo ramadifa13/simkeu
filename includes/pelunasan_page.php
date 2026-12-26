@@ -494,7 +494,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                                         </div>
                                                         <span class="signature-status"><i class="ti ti-signature"></i> Belum</span>
                                                     </div>
-                                                    <div class="signature-canvas-wrap"><canvas id="ttdJaminanPelunasan" class="signature" data-target="ttd_jaminan_nasabah" data-required="1" width="700" height="220"></canvas></div>
+                                                    <div class="signature-canvas-wrap"><canvas id="ttdJaminanPelunasan" class="signature" data-target="ttd_jaminan_nasabah" data-required="0" width="700" height="220"></canvas></div>
                                                     <input type="hidden" name="ttd_jaminan_nasabah" id="ttdJaminanNasabah">
                                                     <div class="signature-field-foot">
                                                         <span class="signature-field-note">Wajib</span>
@@ -511,7 +511,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                                         </div>
                                                         <span class="signature-status"><i class="ti ti-signature"></i> Belum</span>
                                                     </div>
-                                                    <div class="signature-canvas-wrap"><canvas id="ttdJaminanTellerCanvas" class="signature" data-target="ttd_jaminan_teller" data-required="1" width="700" height="220"></canvas></div>
+                                                    <div class="signature-canvas-wrap"><canvas id="ttdJaminanTellerCanvas" class="signature" data-target="ttd_jaminan_teller" data-required="0" width="700" height="220"></canvas></div>
                                                     <input type="hidden" name="ttd_jaminan_teller" id="ttdJaminanTeller">
                                                     <div class="signature-field-foot">
                                                         <span class="signature-field-note">Wajib</span>
