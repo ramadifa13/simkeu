@@ -101,6 +101,7 @@ function migrasiImportFinal(PDO $db,$path,$userId=null){
     migrasiPastikanSkema($db); migrasiPastikanCadanganDokumen($db); $data=migrasiRecords($path); $userId=migrasiAdmin($db,$userId);
     return migrasiImportDalamTransaksi($db,function(PDO $db)use($data,$userId){
         $n=array_fill_keys(['koperasi','anggota','produk','simpanan','denda','pinjaman','jadwal','pembayaran','kas','dapin','alokasi','dokumen'],0);
+        $pinjamanPerluRekonsiliasi=[];
         $n['koperasi']=migrasiImportKoperasi($db,$data);
         foreach($data['Master_Simpanan']??[] as $r){$code=trim((string)$r['Kode Simpanan*']);if(!$code)continue;$q=$db->prepare('INSERT INTO jenis_simpanan(kode_jenis,nama_jenis,minimum,maksimum,bagi_hasil,status,deskripsi) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE nama_jenis=VALUES(nama_jenis),minimum=VALUES(minimum),maksimum=VALUES(maksimum),bagi_hasil=VALUES(bagi_hasil),status=VALUES(status),deskripsi=VALUES(deskripsi)');$q->execute([$code,$r['Nama Simpanan*'],migrasiUang($r['Minimum (Rp)']??0),migrasiUang($r['Maksimum (Rp)']??0),migrasiUang($r['Bagi Hasil (%)']??0),migrasiStatus($r['Status*']),$r['Deskripsi']??null]);$n['simpanan']++;}
         foreach($data['Master_Produk']??[] as $r){$code=trim((string)$r['Kode Produk*']);if(!$code)continue;$f=migrasiFreq($r['Frekuensi*']);$q=$db->prepare('INSERT INTO jenis_pinjaman(kode_jenis,nama_jenis,maksimal_pinjaman,tenor_max,bunga,frekuensi_diizinkan,memerlukan_jaminan,status,deskripsi) VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE nama_jenis=VALUES(nama_jenis),maksimal_pinjaman=VALUES(maksimal_pinjaman),tenor_max=VALUES(tenor_max),bunga=VALUES(bunga),frekuensi_diizinkan=VALUES(frekuensi_diizinkan),memerlukan_jaminan=VALUES(memerlukan_jaminan),status=VALUES(status),deskripsi=VALUES(deskripsi)');$q->execute([$code,$r['Nama Produk*'],migrasiUang($r['Plafon Maks. (Rp)*']),max(1,(int)$r['Tenor Maks. (Bulan)*']),migrasiUang($r['Bunga Nasabah (%)*']),$f,in_array(migrasiNorm($r['Perlu Jaminan?*']),['ya','1'],true),migrasiStatus($r['Status*']),$r['Deskripsi']??null]);$n['produk']++;}
@@ -152,16 +153,7 @@ function migrasiImportFinal(PDO $db,$path,$userId=null){
             // keluar, saldo kas cut-off jadi minus besar (uang masih di nasabah).
             }
             $id=(int)$id;
-            // Re-import / data lama: pastikan jadwal cicilan ada supaya bisa diproses di Angsuran.
-            $cntAng=$db->prepare('SELECT COUNT(*) FROM angsuran WHERE pinjaman_id=?');
-            $cntAng->execute([$id]);
-            if ((int)$cntAng->fetchColumn() === 0) {
-                foreach ($hitung['rincian'] as $a) {
-                    $q=$db->prepare("INSERT INTO angsuran(pinjaman_id,angsuran_ke,jumlah_angsuran,pokok,bunga,tanggal_jatuh_tempo,status) VALUES(?,?,?,?,?,?, 'belum_bayar')");
-                    $q->execute([$id,$a['ke'],$a['jumlah'],$a['pokok'],$a['bunga'],hitungJatuhTempo($dateJadwal,$a['ke'],$freq)]);
-                    $n['jadwal']++;
-                }
-            }
+            // Jadwal pinjaman yang sudah ada tidak boleh dibuat ulang saat import ulang.
             $fotoCair=migrasiPathUpload($r['Foto Pencairan']??$r['Foto Pencairan (opsional)']??'');if($fotoCair!==''&&kolomAda($db,'pinjaman','foto_pencairan')){$db->prepare('UPDATE pinjaman SET foto_pencairan=COALESCE(NULLIF(?,\'\'),foto_pencairan) WHERE id=?')->execute([$fotoCair,$id]);}$n['dokumen']+=migrasiPulihkanDokumenPinjaman($db,$id,$code);migrasiSaveItem($db,'pinjaman',$code,$id);$n['pinjaman']++;}
         $ang=$db->query("SELECT id FROM jenis_simpanan WHERE kode_jenis='ANG' LIMIT 1")->fetchColumn();if(!$ang)throw new RuntimeException('Jenis simpanan ANG wajib tersedia.');
         foreach($data['Angsuran_Historis']??[] as $r){
@@ -201,6 +193,7 @@ function migrasiImportFinal(PDO $db,$path,$userId=null){
             $denda=migrasiUang($r['Denda (Rp)']??0);
             $q=$db->prepare('INSERT INTO migrasi_pembayaran(source_key,pinjaman_id,transaksi_id,tanggal_bayar,angsuran_ke,jenis_pembayaran,pokok,bunga,denda,total_diterima,status,keterangan) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
             $q->execute([$key,$loan,$trans,$date,$ke,$jenis,migrasiUang($r['Pokok (Rp)']??0),migrasiUang($r['Bunga (Rp)']??0),$denda,$total,migrasiNorm($r['Status*']),$r['Keterangan']??null]);
+            $pinjamanPerluRekonsiliasi[(int)$loan]=true;
             migrasiSaveItem($db,'pembayaran',$key,$trans);
             // denda_dibayar BUKAN kolom angsuran — denda dibayar dicatat di layanan_bayar_denda.
             // UPDATE: status lunas + tanggal + cara_bayar; nilai denda historis di cicilan terkait.
@@ -318,7 +311,7 @@ function migrasiImportFinal(PDO $db,$path,$userId=null){
                 $id=(int)$qFind->fetchColumn();
                 if($id) migrasiSaveItem($db,'pinjaman',$kodePinjaman,$id);
             }
-            if(!$id)continue;
+            if(!$id || !isset($pinjamanPerluRekonsiliasi[(int)$id]))continue;
             $q=$db->prepare("SELECT COUNT(*),COALESCE(SUM(pokok),0) FROM angsuran WHERE pinjaman_id=? AND status<>'lunas'");
             $q->execute([$id]);
             $hasilSisa=$q->fetch(PDO::FETCH_NUM);

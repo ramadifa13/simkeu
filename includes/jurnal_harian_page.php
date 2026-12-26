@@ -15,6 +15,10 @@ if(!$validDate($riwayatDari)||!$validDate($riwayatSampai)){$riwayatDari='';$riwa
 elseif($riwayatDari!==''&&$riwayatSampai!==''&&$riwayatDari>$riwayatSampai){$historyFilterError='Tanggal dari tidak boleh melewati tanggal sampai.';}
 if(!in_array($riwayatStatus,['','draft','terkunci','diterima'],true))$riwayatStatus='';
 $error=($tanggal!==$tanggalInput)?'Tanggal jurnal tidak valid.':'';$success='';$journal=null;$cutoffStatus=null;$journalHistory=[];$schemaReady=jurnalHarianSchemaAda($db)&&cutoffHarianSaldoAwalSchemaAda($db);
+$tanggalMundurAktif=[];
+if(cutoffBackdateSchemaAda($db)){
+    $tanggalMundurAktif=$db->query("SELECT tanggal FROM teller_cutoff_backdate WHERE status='aktif' ORDER BY tanggal DESC")->fetchAll(PDO::FETCH_COLUMN);
+}
 $shift='08.00 - 16.00 WIB';$lpm='Minggu ke-'.min(5,(int)ceil((int)date('j')/7));
 $lpmOptions=['Minggu ke-1','Minggu ke-2','Minggu ke-3','Minggu ke-4','Minggu ke-5'];
 
@@ -34,6 +38,7 @@ if($schemaReady){
 if($_SERVER['REQUEST_METHOD']==='POST'&&$schemaReady){
     try{
         layananValidasiToken();
+        if(!cutoffBackdateDiizinkan($db,$tanggal))throw new RuntimeException('Tanggal ini belum diaktifkan Admin untuk Cut Off mundur.');
         $action=(string)($_POST['action']??'');
         $shift=trim((string)($_POST['shift']??$shift));$lpm=(string)($_POST['lpm']??$lpm);
         if($shift===''||mb_strlen($shift)>80)throw new RuntimeException('Shift Teller wajib diisi, maksimal 80 karakter.');
@@ -88,6 +93,16 @@ $page_title='Jurnal Harian';$pageTitle='Jurnal Harian';$pageSubtitle='Periksa da
 <main class="jh-page container-fluid py-3" style="max-width:760px">
     <?php if(function_exists('ui_flash'))ui_flash(); ?>
     <?php if($error!==''): ?><div class="alert alert-danger"><?= htmlspecialchars($error,ENT_QUOTES,'UTF-8') ?></div><?php endif; ?>
+    <?php if($tanggalMundurAktif): ?>
+    <div class="card card-body mb-3">
+        <label class="form-label fw-bold" for="tanggal-jurnal-aktif">Tanggal Cut Off mundur yang diaktifkan Admin</label>
+        <select class="form-select" id="tanggal-jurnal-aktif" onchange="if(this.value) location.href='jurnal_harian.php?tanggal='+encodeURIComponent(this.value)">
+            <option value="">Pilih tanggal</option>
+            <?php foreach($tanggalMundurAktif as $tanggalAktif): ?><option value="<?= htmlspecialchars($tanggalAktif,ENT_QUOTES,'UTF-8') ?>" <?= $tanggal===$tanggalAktif?'selected':'' ?>><?= htmlspecialchars(cutoffHarianNamaTanggal($tanggalAktif),ENT_QUOTES,'UTF-8') ?></option><?php endforeach; ?>
+        </select>
+        <small class="text-secondary mt-2">Pilih tanggal, lalu buat jurnal dan lanjutkan Cut Off pada tanggal tersebut.</small>
+    </div>
+    <?php endif; ?>
     <?php if(!$journal): ?>
     <section class="card"><div class="card-body">
         <h1 class="h2">Jurnal Harian · <?= htmlspecialchars(cutoffHarianNamaTanggal($tanggal),ENT_QUOTES,'UTF-8') ?></h1>

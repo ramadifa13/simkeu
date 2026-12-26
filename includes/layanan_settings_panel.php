@@ -23,9 +23,7 @@
                     <p class="form-text">Usulan diskon saat Admin meninjau permohonan pelunasan.</p>
                 </div>
                 <div>
-                    <label for="tarif_jaminan" class="form-label">Denda AGTJ per minggu per Rp1 juta</label>
-                    <div class="input-group"><span class="input-group-text">Rp</span><input id="tarif_jaminan" name="tarif_jaminan" type="number" class="form-control" min="10000" step="1000" value="<?= layananEscape($settings['denda_jaminan_per_juta']) ?>" required></div>
-                    <p class="form-text">Keterlambatan 1–6 hari dihitung 1 minggu. Denda tanpa jaminan di <a href="pengaturan_pinjaman.php">Pengaturan Pinjaman</a>.</p>
+                    <label class="form-label">Denda AGTJ per minggu</label><p class="form-control-plaintext">Rp1 juta: Rp10.000; Rp2 juta: Rp15.000; Rp3 juta: Rp20.000. Setiap tambahan Rp1 juta naik Rp5.000.</p><p class="form-text">Keterlambatan 1-7 hari dihitung 1 minggu. Denda tanpa jaminan di <a href="pengaturan_pinjaman.php">Pengaturan Pinjaman</a>.</p>
                 </div>
                 <div class="ui-ly-toggle-policy">
                     <label for="pemutihan" class="ui-ly-check"><input id="pemutihan" type="checkbox" name="pemutihan" value="1" <?= $settings['pemutihan']?'checked':'' ?>> Izinkan pemutihan denda</label>

@@ -57,16 +57,14 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         if (($_POST['aksi'] ?? '')==='simpan_pengaturan') {
             layananAdmin();
             $diskon=layananNominal($_POST['diskon'] ?? '',true);
-            $tarifJaminan=layananNominal($_POST['tarif_jaminan'] ?? '',true);
-            if ($tarifJaminan < 0) throw new Exception('Denda AGTJ tidak boleh bernilai negatif.');
             if ($diskon>100) throw new Exception('Diskon maksimal 100%.');
             $wd=trim($_POST['wa_denda'] ?? '');$wl=trim($_POST['wa_lunas'] ?? '');
             $surat=trim($_POST['surat_lunas'] ?? '');$bast=trim($_POST['bast_jaminan'] ?? '');
             if (!$surat || !$bast || strlen($surat)>4000 || strlen($bast)>4000) throw new Exception('Template Surat Lunas dan BAST wajib diisi, maksimal 4000 karakter.');
             if (!$wd || !$wl || strlen($wd)>2000 || strlen($wl)>2000) throw new Exception('Template wajib diisi, maksimal 2000 karakter.');
-            $db->prepare('UPDATE layanan_pengaturan SET diskon_pelunasan=?,pemutihan=?,wa_denda=?,wa_lunas=?,denda_jaminan_per_juta=? WHERE id=1')->execute([$diskon,empty($_POST['pemutihan'])?0:1,$wd,$wl,$tarifJaminan]);
+            $db->prepare('UPDATE layanan_pengaturan SET diskon_pelunasan=?,pemutihan=?,wa_denda=?,wa_lunas=? WHERE id=1')->execute([$diskon,empty($_POST['pemutihan'])?0:1,$wd,$wl]);
             $db->prepare('UPDATE layanan_pengaturan SET surat_lunas=?,bast_jaminan=? WHERE id=1')->execute([$surat,$bast]);
-            layananAudit($db,0,'pengaturan',json_encode(['diskon'=>$diskon,'pemutihan'=>!empty($_POST['pemutihan']),'tarif_jaminan'=>$tarifJaminan,'wa_denda'=>$wd,'wa_lunas'=>$wl,'surat_lunas'=>$surat,'bast'=>$bast],JSON_UNESCAPED_UNICODE));
+            layananAudit($db,0,'pengaturan',json_encode(['diskon'=>$diskon,'pemutihan'=>!empty($_POST['pemutihan']),'wa_denda'=>$wd,'wa_lunas'=>$wl,'surat_lunas'=>$surat,'bast'=>$bast],JSON_UNESCAPED_UNICODE));
         } else prosesLayanan($db,$_POST['aksi'] ?? '',(int)($_POST['pinjaman_id'] ?? 0),$files);
         $db->commit();$_SESSION['success']=($_POST['aksi'] ?? '') === 'ajukan_hapus_denda'
             ? 'Pengajuan penghapusan denda berhasil dikirim ke Admin.'

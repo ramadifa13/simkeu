@@ -3,7 +3,8 @@
  * Denda keterlambatan angsuran.
  *
  * Aturan (klien, Okt 2026):
- *  - Dengan jaminan AGTJ: Rp 10.000/minggu per Rp 1 juta pinjaman; pecahan minggu dibulatkan ke atas.
+ *  - Dengan jaminan AGTJ: Rp 10.000/minggu untuk Rp 1 juta, naik Rp 5.000
+ *    per tingkat Rp 1 juta berikutnya; pecahan minggu dibulatkan ke atas.
  *  - Tanpa jaminan: denda nominal tetap PER HARI menurut tabel denda_tarif:
  *    Rp 1 jt = 1.500/hari, Rp 2 jt = 2.500/hari, Rp 3 jt = 3.500/hari.
  *  - Hari keterlambatan dihitung mulai hari SETELAH jatuh tempo, sampai jatuh tempo cicilan
@@ -49,12 +50,8 @@ if (!function_exists('dendaPerHari')) {
         if ($memerlukan_jaminan) {
             // Pengajuan gadai hanya menerima kelipatan Rp 1 juta. Data lama di luar
             // kelipatan mengikuti tingkat juta di bawahnya, minimal satu tingkat.
-            $tarif_jaminan=5000.0;
-            if (function_exists('layananSiap') && layananSiap($db)) {
-                $tarif_jaminan=(float)$db->query('SELECT denda_jaminan_per_juta FROM layanan_pengaturan WHERE id=1')->fetchColumn();
-                if ($tarif_jaminan < 0) $tarif_jaminan = 0;
-            }
-            return max(1, floor((float) $jumlah_pinjaman / 1000000)) * $tarif_jaminan;
+            $tingkatJuta=max(1, (int)floor((float)$jumlah_pinjaman / 1000000));
+            return 10000.0 + ($tingkatJuta - 1) * 5000.0;
         }
         static $tarif = null;
         if ($tarif === null) {
@@ -105,7 +102,7 @@ if (!function_exists('hitungDendaAngsuran')) {
 
         $mingguDitagih=null;
         if (!empty($a['memerlukan_jaminan'])) {
-            // AGTJ dikenakan per minggu kalender keterlambatan; 1–6 hari = 1 minggu.
+            // AGTJ dikenakan per minggu keterlambatan; 1-7 hari = 1 minggu.
             $hariDitagih = max(0, min($hari_telat, $batas ?? $hari_telat));
             $mingguDitagih=(int)ceil($hariDitagih/7);
             $hasil = ['hari_dihitung'=>$hariDitagih,'denda'=>$per_hari*$mingguDitagih];
@@ -165,10 +162,14 @@ if (!function_exists('perbaruiDendaOtomatis')) {
             // Instalasi yang belum memiliki tabel migrasi tetap memakai alur lama.
         }
 
+        $versiTarifAgtj='agtj-10000-naik-5000-v1';
         if (!$paksa && $pinjaman_id === null) {
             $stmt = $db->prepare("SELECT setting_value FROM settings WHERE setting_key = 'denda_dihitung_tanggal'");
             $stmt->execute();
-            if ($stmt->fetchColumn() === $hari_ini) {
+            $sudahHariIni=$stmt->fetchColumn() === $hari_ini;
+            $stmt=$db->prepare("SELECT setting_value FROM settings WHERE setting_key = 'denda_agtj_versi'");
+            $stmt->execute();
+            if ($sudahHariIni && $stmt->fetchColumn() === $versiTarifAgtj) {
                 return 0;
             }
         }
@@ -201,6 +202,8 @@ if (!function_exists('perbaruiDendaOtomatis')) {
         if ($pinjaman_id === null) {
             $db->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('denda_dihitung_tanggal', ?)
                           ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")->execute(array($hari_ini));
+            $db->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('denda_agtj_versi', ?)
+                          ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")->execute([$versiTarifAgtj]);
         }
         return $diperbarui;
     }
