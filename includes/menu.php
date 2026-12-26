@@ -139,11 +139,12 @@ function simkeu_menu_for_role(string $role): array
             ],
             [
                 'title' => 'Cut Off', 'icon' => 'ti ti-cash-register',
-                'pages' => ['cutoff_harian.php', 'cutoff_mingguan.php', 'cutoff_bulanan.php'],
+                'pages' => ['cutoff_harian.php', 'cutoff_mingguan.php', 'cutoff_bulanan.php', 'cutoff_mundur.php'],
                 'children' => [
                     ['title' => 'Harian', 'icon' => 'ti ti-calendar-event', 'href' => 'cutoff_harian.php', 'pages' => ['cutoff_harian.php']],
                     ['title' => 'Mingguan', 'icon' => 'ti ti-calendar-week', 'href' => 'cutoff_mingguan.php', 'pages' => ['cutoff_mingguan.php']],
                     ['title' => 'Bulanan', 'icon' => 'ti ti-calendar-month', 'href' => 'cutoff_bulanan.php', 'pages' => ['cutoff_bulanan.php']],
+                    ['title' => 'Aktivasi Cut Off Mundur', 'icon' => 'ti ti-calendar-plus', 'href' => 'cutoff_mundur.php', 'pages' => ['cutoff_mundur.php']],
                 ],
             ],
             ['title' => 'Saldo Awal Kas', 'icon' => 'ti ti-wallet', 'href' => 'saldo_awal_kas.php', 'pages' => ['saldo_awal_kas.php']],
