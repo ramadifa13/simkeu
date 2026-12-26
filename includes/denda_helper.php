@@ -49,10 +49,10 @@ if (!function_exists('dendaPerHari')) {
         if ($memerlukan_jaminan) {
             // Pengajuan gadai hanya menerima kelipatan Rp 1 juta. Data lama di luar
             // kelipatan mengikuti tingkat juta di bawahnya, minimal satu tingkat.
-            $tarif_jaminan=10000.0;
+            $tarif_jaminan=5000.0;
             if (function_exists('layananSiap') && layananSiap($db)) {
                 $tarif_jaminan=(float)$db->query('SELECT denda_jaminan_per_juta FROM layanan_pengaturan WHERE id=1')->fetchColumn();
-                if ($tarif_jaminan <= 5000) $tarif_jaminan = 10000;
+                if ($tarif_jaminan < 0) $tarif_jaminan = 0;
             }
             return max(1, floor((float) $jumlah_pinjaman / 1000000)) * $tarif_jaminan;
         }

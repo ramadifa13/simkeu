@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             layananAdmin();
             $diskon=layananNominal($_POST['diskon'] ?? '',true);
             $tarifJaminan=layananNominal($_POST['tarif_jaminan'] ?? '',true);
-            if ($tarifJaminan < 10000) throw new Exception('Denda AGTJ minimal Rp10.000 per Rp1 juta per minggu.');
+            if ($tarifJaminan < 0) throw new Exception('Denda AGTJ tidak boleh bernilai negatif.');
             if ($diskon>100) throw new Exception('Diskon maksimal 100%.');
             $wd=trim($_POST['wa_denda'] ?? '');$wl=trim($_POST['wa_lunas'] ?? '');
             $surat=trim($_POST['surat_lunas'] ?? '');$bast=trim($_POST['bast_jaminan'] ?? '');
