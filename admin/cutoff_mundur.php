@@ -1,0 +1,16 @@
+<?php
+require_once __DIR__.'/../config/config.php';
+require_once __DIR__.'/../includes/auth.php';
+require_once __DIR__.'/../includes/cutoff_backdate_helper.php';
+if(!isLoggedIn()||!isAdmin()){http_response_code(403);exit('Halaman ini khusus Admin.');}
+$error='';$success='';$today=date('Y-m-d');
+if(!cutoffBackdateSchemaAda($db))$error='Jalankan database/migrations/MIGRASI_UNIVERSAL.sql terlebih dahulu.';
+if($_SERVER['REQUEST_METHOD']==='POST'&&$error==='')try{
+ layananValidasiToken();$d=trim((string)($_POST['tanggal']??''));$dt=DateTimeImmutable::createFromFormat('!Y-m-d',$d);
+ if(!$dt||$dt->format('Y-m-d')!==$d||$d>=$today)throw new RuntimeException('Pilih tanggal sebelum hari ini.');
+ $note=trim((string)($_POST['catatan']??''));if(mb_strlen($note)<5||mb_strlen($note)>500)throw new RuntimeException('Catatan wajib diisi 5-500 karakter.');
+ $q=$db->prepare("INSERT INTO teller_cutoff_backdate(tanggal,catatan,diaktifkan_oleh) VALUES(?,?,?) ON DUPLICATE KEY UPDATE status='aktif',catatan=VALUES(catatan),diaktifkan_oleh=VALUES(diaktifkan_oleh),diaktifkan_at=NOW(),selesai_at=NULL");
+ $q->execute([$d,$note,(int)$_SESSION['user_id']]);$success='Tanggal '.htmlspecialchars($d,ENT_QUOTES,'UTF-8').' diaktifkan untuk diproses Teller.';
+}catch(Throwable $e){$error=$e->getMessage();}
+$rows=$error==='Jalankan database/migrations/MIGRASI_UNIVERSAL.sql terlebih dahulu.'?[]:$db->query("SELECT b.*,u.nama_lengkap FROM teller_cutoff_backdate b LEFT JOIN users u ON u.id=b.diaktifkan_oleh ORDER BY b.tanggal DESC")->fetchAll(PDO::FETCH_ASSOC);
+?><!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aktivasi Cut Off Mundur</title><?php $uiAssetPrefix='../';include __DIR__.'/../includes/layout/assets.php';?></head><body><?php include __DIR__.'/../includes/layout/shell_start.php';?><main class="container py-4"><h1>Aktivasi Cut Off Mundur</h1><p class="text-secondary">Admin mengaktifkan tanggal terlewat. Teller tetap membuat jurnal, mengisi kas fisik, dan mengirim Cut Off.</p><?php if($error):?><div class="alert alert-danger"><?=htmlspecialchars($error,ENT_QUOTES,'UTF-8')?></div><?php endif;?><?php if($success):?><div class="alert alert-success"><?=$success?></div><?php endif;?><form method="post" class="card card-body mb-4"><?=layananToken()?><label class="form-label">Tanggal terlewat</label><input class="form-control mb-3" type="date" name="tanggal" max="<?=htmlspecialchars(date('Y-m-d',strtotime('-1 day')),ENT_QUOTES,'UTF-8')?>" required><label class="form-label">Alasan aktivasi</label><textarea class="form-control mb-3" name="catatan" minlength="5" maxlength="500" required placeholder="Contoh: Cut Off terlewat karena teller berhalangan"></textarea><button class="btn btn-success">Aktifkan tanggal</button></form><div class="card card-body"><h2 class="h5">Riwayat aktivasi</h2><table class="table"><tr><th>Tanggal</th><th>Status</th><th>Catatan</th><th>Diaktifkan oleh</th></tr><?php foreach($rows as $r):?><tr><td><?=htmlspecialchars($r['tanggal'])?></td><td><?=htmlspecialchars($r['status'])?></td><td><?=htmlspecialchars($r['catatan'])?></td><td><?=htmlspecialchars($r['nama_lengkap']??'Admin')?></td></tr><?php endforeach;?></table></div></main></body></html>

@@ -61,6 +61,7 @@ if (!function_exists('simkeu_permissions')) {
                 'laporan_transaksi.php' => $admin,
                 'laporan_kas.php' => $admin,
                 'kas_tambahan.php' => $admin,
+                'cutoff_mundur.php' => $admin,
                 'laporan_anggota.php' => $admin,
                 'jenis_simpanan.php' => $admin,
                 'jenis_pinjaman.php' => $admin,

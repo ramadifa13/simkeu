@@ -2,6 +2,7 @@
 require_once __DIR__.'/../config/config.php';
 require_once __DIR__.'/auth.php';
 require_once __DIR__.'/jurnal_harian_helper.php';
+require_once __DIR__.'/cutoff_backdate_helper.php';
 
 if(!isLoggedIn()||!isTeller()){http_response_code(403);exit('Halaman ini khusus Teller.');}
 $tanggalInput=(string)($_GET['tanggal']??date('Y-m-d'));
@@ -18,6 +19,7 @@ $shift='08.00 - 16.00 WIB';$lpm='Minggu ke-'.min(5,(int)ceil((int)date('j')/7));
 $lpmOptions=['Minggu ke-1','Minggu ke-2','Minggu ke-3','Minggu ke-4','Minggu ke-5'];
 
 if(!$schemaReady)$error='Skema Jurnal Harian belum tersedia. Admin perlu menjalankan migrasi Cut Off/Jurnal terbaru.';
+if($schemaReady && $tanggal!==date('Y-m-d') && !cutoffBackdateDiizinkan($db,$tanggal))$error='Tanggal ini belum diaktifkan Admin untuk Cut Off mundur.';
 if($schemaReady){
     $journal=jurnalHarianAmbil($db,$tanggal);
     $q=$db->prepare('SELECT status FROM teller_cutoff_harian WHERE tanggal=?');$q->execute([$tanggal]);$cutoffStatus=$q->fetchColumn();
@@ -69,7 +71,7 @@ $effectiveDate=cutoffHarianTanggalSaldoAwal($db,$tanggal);
 $saldoAwalJournal=cutoffHarianSaldoAwal($db,$tanggal);
 $balanced=abs((float)$totals['debit']-(float)$totals['kredit'])<0.01;
 $journalCheck=$journal?jurnalHarianVerifikasi($db,$journal,($saldoAwalJournal??0)+(float)($summary['saldo_kas_bersih']??0)):['valid'=>false,'errors'=>[]];
-$canProceed=$isDraft&&$tanggal===date('Y-m-d')&&$balanced&&!$sourceStale&&!empty($journalCheck['valid']);
+$canProceed=$isDraft&&cutoffBackdateDiizinkan($db,$tanggal)&&$balanced&&!$sourceStale&&!empty($journalCheck['valid']);
 $coop=(string)$db->query('SELECT nama FROM koperasi WHERE id=1')->fetchColumn();
 $tellerNama=(string)($_SESSION['nama_lengkap']??'Teller');
 $page_title='Jurnal Harian';$pageTitle='Jurnal Harian';$pageSubtitle='Periksa dan arsipkan jurnal sebelum Cut Off permanen';
@@ -136,7 +138,7 @@ $page_title='Jurnal Harian';$pageTitle='Jurnal Harian';$pageSubtitle='Periksa da
             <h2 class="h5">RIWAYAT PERUBAHAN</h2><div class="table-responsive mb-4"><table class="table table-sm"><thead><tr><th>Waktu</th><th>Aksi</th><th>Pelaku</th><th>Catatan</th></tr></thead><tbody><?php foreach($auditRows as $audit): ?><tr><td><?= htmlspecialchars((string)$audit['dibuat_at'],ENT_QUOTES,'UTF-8') ?></td><td><?= htmlspecialchars((string)$audit['aksi'],ENT_QUOTES,'UTF-8') ?></td><td><?= htmlspecialchars((string)($audit['nama_lengkap']??'Teller'),ENT_QUOTES,'UTF-8') ?></td><td><?= htmlspecialchars((string)$audit['catatan'],ENT_QUOTES,'UTF-8') ?></td></tr><?php endforeach; ?></tbody></table></div></details>
             <h2 class="h5 mt-4">CHECKLIST SEBELUM CUT OFF</h2>
             <ul class="jh-checklist"><li>Semua jurnal sudah ada bukti (kwitansi / bukti transfer)</li><li>Tidak ada jurnal gantung atau keterangan belum jelas</li><li>Koreksi tidak menghapus jurnal asal dan memiliki jejak audit</li><li>Debet = Kredit, kas fisik cocok dengan jurnal kas</li></ul>
-            <?php if($canProceed): ?><a class="jh-next mt-3" href="cutoff_harian.php">JURNAL BALANCE - LANJUT KE CUT OFF HARIAN</a><?php else: ?><button class="jh-next mt-3" type="button" disabled>JURNAL BELUM SIAP UNTUK CUT OFF</button><?php endif; ?>
+            <?php if($canProceed): ?><a class="jh-next mt-3" href="cutoff_harian.php?tanggal=<?= rawurlencode($tanggal) ?>">JURNAL BALANCE - LANJUT KE CUT OFF HARIAN</a><?php else: ?><button class="jh-next mt-3" type="button" disabled>JURNAL BELUM SIAP UNTUK CUT OFF</button><?php endif; ?>
             <small class="jh-after-note">Setelah Cut Off, jurnal hari ini terkunci dan tidak bisa diedit.</small>
         </div>
     </section>

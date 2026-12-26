@@ -3,13 +3,16 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/cutoff_harian_helper.php';
 require_once __DIR__ . '/jurnal_harian_helper.php';
+require_once __DIR__ . '/cutoff_backdate_helper.php';
 
 if (!isLoggedIn() || !isTeller()) {
     http_response_code(403);
     exit('Halaman ini khusus Teller.');
 }
 
-$tanggal = date('Y-m-d');
+$tanggalInput = (string)($_GET['tanggal'] ?? $_POST['tanggal'] ?? date('Y-m-d'));
+$tanggalParsed = DateTimeImmutable::createFromFormat('!Y-m-d',$tanggalInput);
+$tanggal = ($tanggalParsed && $tanggalParsed->format('Y-m-d') === $tanggalInput) ? $tanggalInput : date('Y-m-d');
 $errorCutoff = '';
 $nilaiForm = $_POST;
 $checksForm = is_array($nilaiForm['checklist'] ?? null) ? array_map('strval',$nilaiForm['checklist']) : [];
@@ -25,6 +28,7 @@ if (!cutoffHarianSchemaAda($db)) {
 } elseif (!jurnalHarianSchemaAda($db)) {
     $errorCutoff = 'Skema Jurnal Harian belum tersedia. Admin perlu menjalankan migrasi Jurnal Harian terbaru.';
 }
+if ($errorCutoff === '' && !cutoffBackdateDiizinkan($db,$tanggal)) $errorCutoff = 'Tanggal ini belum diaktifkan Admin untuk Cut Off mundur.';
 
 $existing = null;
 $riwayatCutoff = [];
@@ -235,6 +239,7 @@ $pageSubtitle = 'Tutup kas dan rekonsiliasi transaksi harian';
 
         <?php if (!$existing || $existing['status']==='ditolak'): ?>
         <form method="post" id="cutoffForm" novalidate>
+             <input type="hidden" name="tanggal" value="<?= htmlspecialchars($tanggal,ENT_QUOTES,'UTF-8') ?>">
             <?= layananToken() ?>
             <input type="hidden" name="simpan_cutoff" value="1">
             <div class="cutoff-meta-fields">

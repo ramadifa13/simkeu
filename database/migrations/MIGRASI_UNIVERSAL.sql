@@ -1180,3 +1180,16 @@ ALTER TABLE `teller_cutoff_mingguan`
 ALTER TABLE `teller_closing_bulanan`
   ADD COLUMN IF NOT EXISTS `transfer_non_tunai` DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER `total_masuk`;
 
+CREATE TABLE IF NOT EXISTS `teller_cutoff_backdate` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `tanggal` DATE NOT NULL,
+  `status` ENUM('aktif','selesai','batal') NOT NULL DEFAULT 'aktif',
+  `catatan` VARCHAR(500) NOT NULL,
+  `diaktifkan_oleh` INT NOT NULL,
+  `diaktifkan_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `selesai_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_cutoff_backdate_tanggal` (`tanggal`),
+  KEY `idx_cutoff_backdate_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
