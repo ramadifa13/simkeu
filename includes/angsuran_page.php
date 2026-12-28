@@ -103,10 +103,11 @@ function checkoutItemAngsuran(PDO $db, int $id, string $denda_input, string $met
         // Denda tidak dicampur ke nominal setoran; penagihannya tetap melalui menu Denda.
         $dendaSebagian = hitungDendaAngsuran($db, $a, $a['jumlah_pinjaman']);
         $sisaSebelumBayar = max(0.0, (float)$a['jumlah_angsuran'] - (float)($a['jumlah_terbayar'] ?? 0));
+        if ($jumlahInput > $sisaSebelumBayar + 0.005) throw new Exception('Nominal pembayaran melebihi sisa angsuran ini.');
         $sisaSesudahBayar = max(0.0, $sisaSebelumBayar - $jumlahInput);
         if ($sisaSesudahBayar > 0.005 && (string)$a['tanggal_jatuh_tempo'] < $tanggal_bayar) {
             $db->prepare("UPDATE angsuran SET status='telat',denda=? WHERE id=? AND status<>'lunas'")
-                ->execute([(float)$dendaSebagian['denda'], $id]);
+                ->execute([!empty($a['denda_manual']) ? (float)$a['denda'] : (float)$dendaSebagian['denda'], $id]);
         }
         $hasil = terapkanPembayaranAngsuran($db,(int)$a['pinjaman_id'],$jumlahInput,$user_id,$metode,'petugas',null,$idempotencyKey);
         if ($jumlahSimpanan > 0) catatTabunganDariAngsuran($db, $a, $jumlahSimpanan, $jenisSimpanan, $metode, $user_id, $waktu_proses, (int)$hasil['pembayaran_id']);
@@ -227,6 +228,7 @@ if ($_POST) {
             if (!$item || $item['status']==='lunas') throw new Exception('Angsuran tidak tersedia atau sudah dibayar.');
             $dendaInput = (string)($_POST['denda'] ?? '');
             $jumlahInput = trim((string)($_POST['jumlah_bayar_fifo'] ?? ''));
+            if ($jumlahInput !== '' && (!is_numeric($jumlahInput) || (float)$jumlahInput <= 0 || !is_finite((float)$jumlahInput))) throw new Exception('Nominal pembayaran aktual harus berupa angka lebih dari nol.');
             $jumlahInput = $jumlahInput === '' ? null : (float)$jumlahInput;
             $jumlahSimpanan = trim((string)($_POST['jumlah_simpanan'] ?? ''));
             if ($jumlahSimpanan !== '' && !is_numeric($jumlahSimpanan)) throw new Exception('Nominal tabungan tidak valid.');
@@ -687,7 +689,7 @@ function angsuranItemAksiMenu(PDO $db, array $angsuran, array $keranjangIds, $pb
             'data-bs-target' => '#bayarModal',
             'data-id' => (int) $angsuran['id'],
             'data-angsuran_ke' => (int) $angsuran['angsuran_ke'],
-            'data-total' => $angsuran['jumlah_angsuran'],
+            'data-total' => max(0, (float)$angsuran['jumlah_angsuran'] - (float)($angsuran['jumlah_terbayar'] ?? 0)),
             'data-denda_auto' => $d_auto['denda'],
             'data-denda' => $d_nilai,
             'data-denda_manual' => !empty($angsuran['denda_manual']) ? '1' : '0',
@@ -824,7 +826,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                 $keranjangIds = array_map('intval', array_keys($keranjang));
                 $totalKeranjang = 0;
                 foreach ($keranjang as $keranjangItem) {
-                    $totalKeranjang += (float)$keranjangItem['jumlah'] + max(0, (float)$keranjangItem['denda_tampil']) + max(0, (float)($keranjangItem['jumlah_simpanan'] ?? 0));
+                    $totalKeranjang += (($keranjangItem['jumlah_bayar_fifo'] ?? null) !== null ? (float)$keranjangItem['jumlah_bayar_fifo'] : (float)$keranjangItem['jumlah'] + max(0, (float)$keranjangItem['denda_tampil'])) + max(0, (float)($keranjangItem['jumlah_simpanan'] ?? 0));
                 }
                 ?>
 
@@ -863,7 +865,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                         <td><?php echo formatTanggalUi($item['tanggal_proses'] ?? date('Y-m-d')); ?></td>
                                         <td class="text-capitalize"><?php echo htmlspecialchars($item['metode']); ?></td>
                                         <td><?php $kategoriItem = array_values(array_filter($kategoriSimpananAngsuran, static function ($k) use ($item) { return (int)$k['id'] === (int)($item['jenis_simpanan_id'] ?? 0); })); echo !empty($item['jumlah_simpanan']) ? htmlspecialchars(($kategoriItem[0]['nama_jenis'] ?? 'Kategori tidak ditemukan') . ' · ' . formatRupiah((float)$item['jumlah_simpanan'])) : '—'; ?></td>
-                                        <td class="text-end fw-semibold"><?php echo formatRupiah((float)$item['jumlah'] + max(0,(float)$item['denda_tampil']) + max(0,(float)($item['jumlah_simpanan'] ?? 0))); ?></td>
+                                        <td class="text-end fw-semibold"><?php echo formatRupiah((($item['jumlah_bayar_fifo'] ?? null) !== null ? (float)$item['jumlah_bayar_fifo'] : (float)$item['jumlah'] + max(0,(float)$item['denda_tampil'])) + max(0,(float)($item['jumlah_simpanan'] ?? 0))); ?></td>
                                         <td class="text-end">
                                             <form method="POST" class="d-inline"><?php echo layananToken(); ?>
                                                 <input type="hidden" name="id" value="<?php echo (int)$item['id']; ?>">
@@ -1278,14 +1280,10 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                 </select>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label">Total dibayar</label>
-                                <input type="text" class="form-control form-control-lg fw-semibold" id="bayar_total" readonly>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label" for="jumlah_bayar_fifo">Nominal pembayaran aktual (opsional)</label>
-                                <input type="number" class="form-control" name="jumlah_bayar_fifo" id="jumlah_bayar_fifo" min="1" step="0.01" inputmode="decimal">
-                                <div class="form-text">Isi sesuai nominal yang benar-benar dibayar. Jika kurang dari tagihan, angsuran tetap memiliki sisa dan belum lunas.</div>
-                                <div class="form-text">Isi untuk mencatat pembayaran sebagian. Setoran dialokasikan ke angsuran tertua yang belum lunas.</div>
+                                <label class="form-label" for="bayar_total">Total dibayar untuk angsuran</label>
+                                <input type="number" class="form-control form-control-lg fw-semibold" name="jumlah_bayar_fifo" id="bayar_total" min="1" step="0.01" inputmode="decimal" required>
+                                <div class="form-text" id="bayar_sisa_info">Ubah sesuai uang yang diterima. Kekurangan tetap menjadi tagihan; denda ditagih terpisah selama belum lunas.</div>
+                                <div class="form-text" id="bayar_kas_info"></div>
                             </div>
                         </section>
                         <section class="ui-form-section ui-pj-section ui-ag-section">
@@ -1512,6 +1510,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                     sinkronkanWajibKategoriTabungan();
                 });
             }
+            var nominalAktualInput = document.getElementById('bayar_total');
             bayarModal.addEventListener('show.bs.modal', function (event) {
                 var button = event.relatedTarget;
                 if (!button) return;
@@ -1544,15 +1543,10 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                     btnK.classList.remove('d-none');
                     btnL.classList.add('d-none');
                 }
-                var kredit = Number(button.getAttribute('data-kredit') || 0);
-                var lelang = Number(button.getAttribute('data-lelang') || 0);
-                bayarModal.dataset.lelang = lelang;
-                var total = Number(button.getAttribute('data-total')) + Math.max(0, Number(button.getAttribute('data-denda') || 0) - kredit);
-                total = Math.max(0, total - lelang);
-                bayarModal.dataset.pokokBunga = Number(button.getAttribute('data-total'));
-                bayarModal.dataset.kredit = kredit;
-                bayarModal.dataset.totalAngsuran = total;
-                document.getElementById('bayar_total').value = 'Rp ' + (total + Number(jumlahTabunganInput ? jumlahTabunganInput.value || 0 : 0)).toLocaleString('id-ID');
+                var sisaAngsuran = Number(button.getAttribute('data-total') || 0);
+                bayarModal.dataset.pokokBunga = sisaAngsuran;
+                nominalAktualInput.value = sisaAngsuran;
+                perbaruiTotalBayar();
                 var denda = Number(button.getAttribute('data-denda'));
                 var dendaManual = button.getAttribute('data-denda_manual') === '1';
                 bayarModal.dataset.dendaOtomatis = button.getAttribute('data-denda_auto');
@@ -1570,20 +1564,17 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                 }
                 document.getElementById('bayar_denda_info').textContent = dendaInfo;
             });
-            var dendaInput = document.getElementById('bayar_denda');
-            if (jumlahTabunganInput) {
-                jumlahTabunganInput.addEventListener('input', function () {
-                    var total = Number(bayarModal.dataset.totalAngsuran || 0) + Number(this.value || 0);
-                    document.getElementById('bayar_total').value = 'Rp ' + total.toLocaleString('id-ID');
-                });
+            function perbaruiTotalBayar() {
+                var tagihan = Number(bayarModal.dataset.pokokBunga || 0);
+                var dibayar = Number(nominalAktualInput.value || 0);
+                var tabungan = Number(jumlahTabunganInput ? jumlahTabunganInput.value || 0 : 0);
+                document.getElementById('bayar_kas_info').textContent = tabungan > 0 ? 'Total uang diterima termasuk tabungan: Rp ' + (dibayar + tabungan).toLocaleString('id-ID') + '.' : '';
+                document.getElementById('bayar_sisa_info').textContent = 'Sisa angsuran setelah pembayaran: Rp ' + Math.max(0, tagihan - dibayar).toLocaleString('id-ID') + '. Denda ditagih terpisah selama belum lunas.';
+                nominalAktualInput.setCustomValidity(dibayar > tagihan ? 'Nominal melebihi sisa angsuran ini.' : '');
             }
-            if (dendaInput) {
-                dendaInput.addEventListener('input', function () {
-                    var total = Number(bayarModal.dataset.pokokBunga) + Math.max(0, Number(this.value.trim() === '' ? bayarModal.dataset.dendaOtomatis : this.value) - Number(bayarModal.dataset.kredit));
-                    total = Math.max(0, total - Number(bayarModal.dataset.lelang || 0));
-                    bayarModal.dataset.totalAngsuran = total;
-                    document.getElementById('bayar_total').value = 'Rp ' + (total + Number(jumlahTabunganInput ? jumlahTabunganInput.value || 0 : 0)).toLocaleString('id-ID');
-                });
+            nominalAktualInput.addEventListener('input', perbaruiTotalBayar);
+            if (jumlahTabunganInput) {
+                jumlahTabunganInput.addEventListener('input', perbaruiTotalBayar);
             }
         }
     </script>
