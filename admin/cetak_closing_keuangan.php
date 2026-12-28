@@ -193,7 +193,7 @@ if (!class_exists('ClosingWatermarkPDF')) {
             for($row=-1;$row<(int)ceil($pageH/25)+1;$row++)for($col=-1;$col<(int)ceil($pageW/31)+1;$col++){
                 $x=7+($col*31)+(($row%2)?15:0);$y=10+($row*25);
                 $this->StartTransform();$this->Rotate(35,$x+($logoW/2),$y+($logoH/2));
-                $this->Image($this->watermarkPath,$x,$y,$logoW,$logoH,'','','',false,300);$this->StopTransform();
+                statementDrawLogo($this,$this->watermarkPath,$x,$y,$logoW,$logoH);$this->StopTransform();
             }
             $this->setPageMark();$this->setAlpha(1);
         }
@@ -214,7 +214,7 @@ $coopPhone=trim((string)($koperasi['telepon']??''));
 $pdf->SetFillColor(5,72,52);
 $pdf->Rect(0,0,210,37,'F');
 $logoHeader = statementLogoPath($koperasi);
-if ($logoHeader !== '' && is_file($logoHeader)) $pdf->Image($logoHeader, 10, 4, 24, 24, '', '', '', false, 300);
+if ($logoHeader !== '' && is_file($logoHeader)) statementDrawLogo($pdf, $logoHeader, 10, 4, 24, 24);
 $pdf->SetTextColor(255,255,255);
 $pdf->SetXY(39,4);
 $pdf->SetFont('helvetica','B',15);

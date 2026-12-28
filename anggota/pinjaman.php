@@ -88,6 +88,7 @@ foreach ($pinjaman_list as $pinjaman_row) {
 }
 
 $query_angsuran = "SELECT a.*, p.kode_pinjaman, p.jumlah_pinjaman, p.status AS status_pinjaman, jp.nama_jenis AS jenis_pinjaman,
+                           GREATEST(COALESCE(a.jumlah_terbayar,0),COALESCE((SELECT SUM(pa.jumlah) FROM pembayaran_angsuran_alokasi pa JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id AND b.status='diterima' WHERE pa.angsuran_id=a.id),0)) AS jumlah_terbayar_efektif,
                           jp.memerlukan_jaminan,
                           (SELECT b.referensi FROM pembayaran_angsuran_alokasi pa JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id WHERE pa.angsuran_id=a.id AND b.status='diterima' AND b.metode='transfer' ORDER BY b.diverifikasi_pada DESC LIMIT 1) AS referensi_transfer
                    FROM angsuran a
@@ -195,7 +196,11 @@ $renderAngsuranTable = static function (array $rows, string $emptyMsg): void {
         echo '<td class="text-end">' . formatRupiah($a['pokok']) . '</td>';
         echo '<td class="text-end">' . formatRupiah($a['bunga']) . '</td>';
         echo '<td class="text-end text-danger">' . formatRupiah($a['denda']) . '</td>';
-        echo '<td class="text-end fw-semibold">' . formatRupiah($a['jumlah_angsuran']) . '</td>';
+        $jumlahTerbayar = (float)($a['jumlah_terbayar_efektif'] ?? $a['jumlah_terbayar'] ?? 0);
+        $sisaAngsuran = ($a['status'] ?? '') === 'lunas' ? 0.0 : max(0.0, (float)$a['jumlah_angsuran'] - $jumlahTerbayar);
+        echo '<td class="text-end fw-semibold">' . formatRupiah($sisaAngsuran);
+        if ($jumlahTerbayar > 0) echo '<br><small class="text-muted fw-normal">Awal ' . formatRupiah($a['jumlah_angsuran']) . ' · dibayar ' . formatRupiah($jumlahTerbayar) . '</small>';
+        echo '</td>';
         if (($a['status'] ?? '') !== 'lunas' && in_array(($a['status_pinjaman'] ?? ''), ['aktif', 'macet'], true)) {
             echo '<td><a class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1 text-nowrap" href="transfer_angsuran.php?pinjaman_id=' . (int) $a['pinjaman_id'] . '&amp;angsuran_id=' . (int) $a['id'] . '&amp;ajukan=1" title="Bayar angsuran via transfer" aria-label="Bayar angsuran ke-' . (int) $a['angsuran_ke'] . ' via transfer"><i class="ti ti-building-bank" aria-hidden="true"></i><span>Transfer</span></a></td>';
         } else {

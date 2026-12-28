@@ -45,7 +45,8 @@ $total_tagihan_aktif = $pinjaman_data['total_sisa_pokok'] + $pinjaman_data['tota
 // Jadwal angsuran pinjaman aktif (bulanan & mingguan), dibaca langsung dari tabel angsuran
 // sehingga pembayaran oleh teller langsung terlihat
 $query_jadwal = "SELECT p.id AS pinjaman_id, p.kode_pinjaman, p.tenor, p.frekuensi, p.jumlah_cicilan,
-                        a.angsuran_ke, a.tanggal_jatuh_tempo, a.jumlah_angsuran, a.tanggal_bayar, a.status
+                         a.angsuran_ke, a.tanggal_jatuh_tempo, a.jumlah_angsuran, a.jumlah_terbayar, a.tanggal_bayar, a.status,
+                         GREATEST(COALESCE(a.jumlah_terbayar,0),COALESCE((SELECT SUM(pa.jumlah) FROM pembayaran_angsuran_alokasi pa JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id AND b.status='diterima' WHERE pa.angsuran_id=a.id),0)) AS jumlah_terbayar_efektif
                  FROM angsuran a
                  JOIN pinjaman p ON a.pinjaman_id = p.id
                  WHERE p.anggota_id = :anggota_id AND p.status = 'aktif'
@@ -184,7 +185,7 @@ foreach ($jadwal_angsuran as $jadwalRows) {
                 <div class="ui-status-hero-card tone-warning">
                     <div class="label">Angsuran berikutnya</div>
                     <?php if ($nextAngsuran): ?>
-                        <div class="value"><?php echo formatRupiah($nextAngsuran['jumlah_angsuran']); ?></div>
+                        <div class="value"><?php echo formatRupiah(max(0, (float)$nextAngsuran['jumlah_angsuran'] - (float)($nextAngsuran['jumlah_terbayar_efektif'] ?? 0))); ?></div>
                         <div class="hint"><?php echo htmlspecialchars($nextAngsuran['kode_pinjaman']); ?> · jatuh tempo <?php echo formatTanggalUi($nextAngsuran['tanggal_jatuh_tempo']); ?></div>
                     <?php else: ?>
                         <div class="value">—</div>
@@ -346,7 +347,7 @@ foreach ($jadwal_angsuran as $jadwalRows) {
                                                 <tr>
                                                     <td><?php echo (int)$a['angsuran_ke']; ?>/<?php echo count($jadwal); ?></td>
                                                     <td><?php echo formatTanggalUi($a['tanggal_jatuh_tempo']); ?></td>
-                                                    <td class="text-end"><?php echo formatRupiah($a['jumlah_angsuran']); ?></td>
+                                                    <td class="text-end"><?php echo formatRupiah($a['status'] === 'lunas' ? 0 : max(0, (float)$a['jumlah_angsuran'] - (float)($a['jumlah_terbayar_efektif'] ?? 0))); ?></td>
                                                     <td><?php echo $status_badge; ?></td>
                                                 </tr>
                                             <?php endforeach; ?>

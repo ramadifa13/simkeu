@@ -13,14 +13,9 @@ function statementLogoForTcpdf(string $path): string
     if ($path === '' || !is_file($path)) return '';
     $info = @getimagesize($path);
     if (strtolower((string)($info['mime'] ?? '')) !== 'image/png' || !function_exists('gzuncompress')) return $path;
-    // TCPDF mendukung alpha PNG. Konversi di bawah meratakan alpha ke putih,
-    // sehingga logo transparan tampak sebagai kotak putih di header berwarna.
-    $pngHeader = @file_get_contents($path, false, null, 0, 26);
-    if ($pngHeader !== false && strlen($pngHeader) >= 26 &&
-        substr($pngHeader, 0, 8) === "\x89PNG\r\n\x1a\n" &&
-        in_array(ord($pngHeader[25]), [4, 6], true)) return $path;
     $temp = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'simkeu_statement_logo_' . sha1($path . filemtime($path)) . '.png';
-    if (is_file($temp) && filesize($temp) > 0) return $temp;
+    $alphaTemp = $temp . '.alpha.png';
+    if (is_file($temp) && filesize($temp) > 0 && (!statementPngHasAlpha($path) || is_file($alphaTemp))) return $temp;
     $raw = @file_get_contents($path);
     if ($raw === false || substr($raw, 0, 8) !== "\x89PNG\r\n\x1a\n") return $path;
     $offset = 8; $width = $height = $bitDepth = $colorType = 0; $compressed = '';
@@ -43,7 +38,7 @@ function statementLogoForTcpdf(string $path): string
     if ($decoded === false) return $path;
     $stride = $width * $channels;
     if (strlen($decoded) < ($stride + 1) * $height) return $path;
-    $previous = array_fill(0, $stride, 0); $rgb = '';
+    $previous = array_fill(0, $stride, 0); $rgb = ''; $alphaBytes = '';
     for ($y=0,$pos=0;$y<$height;$y++) {
         $filter=ord($decoded[$pos++]); $scan=substr($decoded,$pos,$stride); $pos+=$stride; $row=array_fill(0,$stride,0);
         for ($i=0;$i<$stride;$i++) {
@@ -60,9 +55,9 @@ function statementLogoForTcpdf(string $path): string
         } else {
             for ($x=0;$x<$width;$x++) {
                 $i=$x*$channels;
-                if ($colorType===4) { $alpha=$row[$i+1]/255; $sr=$sg=$sb=$row[$i]; }
-                else { $alpha=$row[$i+3]/255; $sr=$row[$i]; $sg=$row[$i+1]; $sb=$row[$i+2]; }
-                $rgb.=chr((int)round($sr*$alpha+255*(1-$alpha))).chr((int)round($sg*$alpha+255*(1-$alpha))).chr((int)round($sb*$alpha+255*(1-$alpha)));
+                if ($colorType===4) { $alphaBytes.=chr($row[$i+1]); $sr=$sg=$sb=$row[$i]; }
+                else { $alphaBytes.=chr($row[$i+3]); $sr=$row[$i]; $sg=$row[$i+1]; $sb=$row[$i+2]; }
+                $rgb.=chr($sr).chr($sg).chr($sb);
             }
         }
         $previous=$row;
@@ -71,15 +66,49 @@ function statementLogoForTcpdf(string $path): string
     for ($y=0;$y<$height;$y++) $scanlines.="\0".substr($rgb,$y*$rgbStride,$rgbStride);
     $chunkFn=static function($name,$data){return pack('N',strlen($data)).$name.$data.pack('N',crc32($name.$data));};
     $png="\x89PNG\r\n\x1a\n".$chunkFn('IHDR',pack('NNCCCCC',$width,$height,8,2,0,0,0)).$chunkFn('IDAT',gzcompress($scanlines,6)).$chunkFn('IEND','');
-    return @file_put_contents($temp,$png)!==false ? $temp : $path;
+    if (@file_put_contents($temp,$png)===false) return $path;
+    if ($alphaBytes !== '') {
+        $alphaLines='';
+        for ($y=0;$y<$height;$y++) $alphaLines.="\0".substr($alphaBytes,$y*$width,$width);
+        $alphaPng="\x89PNG\r\n\x1a\n".$chunkFn('IHDR',pack('NNCCCCC',$width,$height,8,0,0,0,0)).$chunkFn('IDAT',gzcompress($alphaLines,6)).$chunkFn('IEND','');
+        if (@file_put_contents($alphaTemp,$alphaPng)===false) return $path;
+    }
+    return $temp;
+}
+
+function statementDrawLogo(TCPDF $pdf, string $path, float $x, float $y, float $width, float $height): void
+{
+    if ($path === '' || !is_file($path)) return;
+    $alphaPath = $path . '.alpha.png';
+    if (is_file($alphaPath)) {
+        $mask = $pdf->Image($alphaPath,$x,$y,$width,$height,'PNG','','',false,300,'',true,false);
+        $pdf->Image($path,$x,$y,$width,$height,'PNG','','',false,300,'',false,$mask);
+    } else {
+        $pdf->Image($path,$x,$y,$width,$height,'','','',false,300);
+    }
 }
 
 function statementLogoPath(array $koperasi): string
 {
-    $name = !empty($koperasi['logo_pdf']) ? $koperasi['logo_pdf'] : ($koperasi['logo'] ?? '');
-    if (!$name) return '';
-    $path = dirname(__DIR__) . '/uploads/logo/' . basename((string)$name);
-    return statementLogoForTcpdf($path);
+    $folder = dirname(__DIR__) . '/uploads/logo/';
+    $pdfName = basename((string)($koperasi['logo_pdf'] ?? ''));
+    $appName = basename((string)($koperasi['logo'] ?? ''));
+    $pdfPath = $pdfName !== '' ? $folder . $pdfName : '';
+    $appPath = $appName !== '' ? $folder . $appName : '';
+    // Logo PDF JPG lama sering mempunyai bidang hitam/putih. Jika logo aplikasi
+    // adalah PNG berkanal alpha, pakai PNG tersebut untuk laporan PDF.
+    if ($pdfPath !== '' && is_file($pdfPath) && statementPngHasAlpha($pdfPath)) return statementLogoForTcpdf($pdfPath);
+    if ($appPath !== '' && is_file($appPath) && statementPngHasAlpha($appPath)) return statementLogoForTcpdf($appPath);
+    if ($pdfPath !== '' && is_file($pdfPath)) return statementLogoForTcpdf($pdfPath);
+    return $appPath !== '' && is_file($appPath) ? statementLogoForTcpdf($appPath) : '';
+}
+
+function statementPngHasAlpha(string $path): bool
+{
+    $header = @file_get_contents($path, false, null, 0, 26);
+    return $header !== false && strlen($header) >= 26
+        && substr($header, 0, 8) === "\x89PNG\r\n\x1a\n"
+        && in_array(ord($header[25]), [4, 6], true);
 }
 
 class SimkeuStatementPDF extends TCPDF
@@ -106,11 +135,11 @@ class SimkeuStatementPDF extends TCPDF
             for($row=-1;$row<(int)ceil($pageH/25)+1;$row++) for($col=-1;$col<(int)ceil($pageW/31)+1;$col++) {
                 $x=7+($col*31)+(($row%2)?15:0); $y=10+($row*25);
                 $this->StartTransform(); $this->Rotate(35,$x+($logoW/2),$y+($logoH/2));
-                $this->Image($this->watermarkPath,$x,$y,$logoW,$logoH,'','','',false,300); $this->StopTransform();
+                statementDrawLogo($this,$this->watermarkPath,$x,$y,$logoW,$logoH); $this->StopTransform();
             }
             $this->setPageMark(); $this->setAlpha(1);
             [$brandW,$brandH]=statementLogoDimensions($this->watermarkPath,$this->compactBrand ? 18 : 88,$this->compactBrand ? 18 : 26);
-            $this->Image($this->watermarkPath,10,10+(($this->compactBrand ? 18 : 26)-$brandH)/2,$brandW,$brandH,'','','',false,300);
+            statementDrawLogo($this,$this->watermarkPath,10,10+(($this->compactBrand ? 18 : 26)-$brandH)/2,$brandW,$brandH);
         }
         $pageW=$this->getPageWidth();
         if ($this->compactBrand) {

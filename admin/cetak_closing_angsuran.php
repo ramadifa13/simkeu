@@ -44,7 +44,7 @@ $aturanSurat=pengaturanPerjanjian($db);$namaPengurus=trim((string)($aturanSurat[
 $h=static fn($value)=>htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8');
 $pdf=new TCPDF('P','mm','A4',true,'UTF-8',false);
 $pdf->SetCreator($coopName);$pdf->SetTitle('Closing Angsuran '.$bulan);$pdf->SetMargins(12,12,12);$pdf->SetAutoPageBreak(true,18);$pdf->AddPage();
-$pdf->SetFillColor(5,72,52);$pdf->SetTextColor(255,255,255);$pdf->Rect(0,0,210,37,'F');if($logoPath!==''&&is_file($logoPath))$pdf->Image($logoPath,10,4,24,24,'','','',false,300);$pdf->SetXY(39,4);$pdf->SetFont('helvetica','B',15);$pdf->Cell(160,10,$coopName,0,1,'L',true);
+$pdf->SetFillColor(5,72,52);$pdf->SetTextColor(255,255,255);$pdf->Rect(0,0,210,37,'F');if($logoPath!==''&&is_file($logoPath))statementDrawLogo($pdf,$logoPath,10,4,24,24);$pdf->SetXY(39,4);$pdf->SetFont('helvetica','B',15);$pdf->Cell(160,10,$coopName,0,1,'L',true);
 if($coopAddress!==''){$pdf->SetX(39);$pdf->SetFont('helvetica','',8);$pdf->Cell(160,5,$coopAddress,0,1,'L',true);}
 $pdf->SetX(39);$pdf->SetFont('helvetica','B',12);$pdf->Cell(160,8,'LAPORAN CLOSING ANGSURAN',0,1,'L',true);$pdf->SetTextColor(30,50,43);
 $pdf->SetFont('helvetica','',9);$pdf->Cell(186,6,'Periode: '.$bulan,0,1);$pdf->Cell(186,6,'Status: '.($header['status']??'Pratinjau'),0,1);

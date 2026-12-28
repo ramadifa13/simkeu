@@ -1,6 +1,8 @@
 <?php
 require_once '../includes/auth.php';
 require_once '../config/config.php';
+require_once __DIR__ . '/../tcpdf/tcpdf.php';
+require_once __DIR__ . '/../includes/statement_pdf_helper.php';
 
 // Only admin can access this page
 if (!isAdmin()) {
@@ -267,6 +269,8 @@ $logoPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPAR
 $logoAda = !empty($koperasi['logo']) && is_file($logoPath);
 $logoPdfPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logo' . DIRECTORY_SEPARATOR . basename((string)($koperasi['logo_pdf'] ?? ''));
 $logoPdfAda = !empty($koperasi['logo_pdf']) && is_file($logoPdfPath);
+$logoPdfTransparan = $logoPdfAda && statementPngHasAlpha($logoPdfPath);
+$logoAplikasiTransparan = $logoAda && statementPngHasAlpha($logoPath);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -449,11 +453,12 @@ $logoPdfAda = !empty($koperasi['logo_pdf']) && is_file($logoPdfPath);
                                 <div class="ui-set-logo-preview">
                                     <?php if ($logoPdfAda): ?>
                                     <img src="../uploads/logo/<?php echo rawurlencode(basename((string)$koperasi['logo_pdf'])); ?>?v=<?php echo (int)@filemtime($logoPdfPath); ?>" alt="Logo khusus PDF">
-                                    <small>Logo khusus PDF saat ini</small>
+                                    <small>Logo khusus PDF saat ini<?php echo $logoPdfTransparan ? ' · PNG transparan' : ' · latar tidak transparan'; ?></small>
                                     <?php else: ?>
                                     <div class="ui-set-logo-empty"><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>Belum ada logo khusus PDF</span></div>
                                     <?php endif; ?>
                                 </div>
+                                <?php if (!$logoPdfTransparan && $logoAplikasiTransparan): ?><div class="form-text mb-2">PDF memakai logo aplikasi PNG transparan karena logo khusus PDF saat ini memiliki latar.</div><?php elseif ($logoPdfAda && !$logoPdfTransparan): ?><div class="form-text mb-2 text-warning">Logo PDF aktif belum transparan. Unggah PNG transparan melalui kolom di bawah.</div><?php endif; ?>
                                 <form method="POST" enctype="multipart/form-data" action="pengaturan.php" class="mt-3"><?php echo layananToken(); ?>
                                     <input type="hidden" name="upload_logo_pdf" value="1">
                                     <label class="form-label" for="kop_logo_pdf">Logo untuk laporan PDF</label>

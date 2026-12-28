@@ -4,6 +4,7 @@ require_once '../includes/auth.php';
 
 // Load TCPDF
 require_once '../tcpdf/tcpdf.php';
+require_once __DIR__ . '/../includes/statement_pdf_helper.php';
 
 // Check if user is logged in
 if (!isLoggedIn()) {
@@ -440,7 +441,7 @@ class LaporanAngsuranPDF extends TCPDF {
                     $this->StartTransform();
                     // TCPDF: sudut positif membuat logo naik ke kanan pada orientasi portrait.
                     $this->Rotate(35, $x + ($logoW / 2), $y + ($logoH / 2));
-                    $this->Image($this->watermarkPath, $x, $y, $logoW, $logoH, '', '', '', false, 300);
+                    statementDrawLogo($this, $this->watermarkPath, $x, $y, $logoW, $logoH);
                     $this->StopTransform();
                 }
             }
@@ -451,7 +452,7 @@ class LaporanAngsuranPDF extends TCPDF {
         // watermark as background, so the brand image is not repeated on pages.
         if ($this->watermarkPath !== '' && is_file($this->watermarkPath)) {
             [$brandW, $brandH] = ukuranLogoProporsional($this->watermarkPath, 88, 26);
-            $this->Image($this->watermarkPath, 10, 10 + (26 - $brandH) / 2, $brandW, $brandH, '', '', '', false, 300);
+            statementDrawLogo($this, $this->watermarkPath, 10, 10 + (26 - $brandH) / 2, $brandW, $brandH);
         }
         $pageW = $this->getPageWidth();
         $this->SetTextColor(0, 0, 0);
@@ -491,9 +492,7 @@ $pdf->statementStart = $start_date;
 $pdf->statementEnd = $end_date;
 $pdf->createdAt = date('d/m/Y H:i');
 $pdf->organizationName = trim((string)($koperasi['nama'] ?? '')) ?: 'Modal Prima Sejahtera';
-$logoName = !empty($koperasi['logo_pdf']) ? $koperasi['logo_pdf'] : ($koperasi['logo'] ?? '');
-$logoPath = $logoName ? dirname(__DIR__) . '/uploads/logo/' . basename((string)$logoName) : '';
-$pdf->watermarkPath = logoUntukTcpdf($logoPath);
+$pdf->watermarkPath = statementLogoPath($koperasi);
 
 // Set document information
 $pdf->SetCreator('Koperasi System');
