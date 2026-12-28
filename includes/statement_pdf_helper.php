@@ -13,6 +13,12 @@ function statementLogoForTcpdf(string $path): string
     if ($path === '' || !is_file($path)) return '';
     $info = @getimagesize($path);
     if (strtolower((string)($info['mime'] ?? '')) !== 'image/png' || !function_exists('gzuncompress')) return $path;
+    // TCPDF mendukung alpha PNG. Konversi di bawah meratakan alpha ke putih,
+    // sehingga logo transparan tampak sebagai kotak putih di header berwarna.
+    $pngHeader = @file_get_contents($path, false, null, 0, 26);
+    if ($pngHeader !== false && strlen($pngHeader) >= 26 &&
+        substr($pngHeader, 0, 8) === "\x89PNG\r\n\x1a\n" &&
+        in_array(ord($pngHeader[25]), [4, 6], true)) return $path;
     $temp = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'simkeu_statement_logo_' . sha1($path . filemtime($path)) . '.png';
     if (is_file($temp) && filesize($temp) > 0) return $temp;
     $raw = @file_get_contents($path);

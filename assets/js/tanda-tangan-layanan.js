@@ -71,7 +71,7 @@
         if (canvas.width === w && canvas.height === h) {
             return;
         }
-        var before = state && state.dirty ? toJpegDataURL(canvas) : null;
+        var before = state && state.hasImage ? toJpegDataURL(canvas) : null;
         canvas.width = w;
         canvas.height = h;
         var ctx = canvas.getContext('2d');
@@ -106,6 +106,7 @@
         var wrap = state.wrap;
         var status = state.status;
         if (ready) {
+            state.hasImage = true;
             if (field) {
                 field.value = toJpegDataURL(canvas);
             }
@@ -115,6 +116,7 @@
                 status.innerHTML = '<i class="ti ti-circle-check"></i> Siap disimpan';
             }
         } else {
+            state.hasImage = false;
             if (field) {
                 field.value = '';
             }
@@ -150,7 +152,8 @@
             wrap: wrap,
             status: status,
             drawing: false,
-            dirty: !!(field && field.value),
+            dirty: false,
+            hasImage: false,
             ctx: null
         };
 
@@ -163,15 +166,12 @@
             preload.onload = function () {
                 if (!state.ctx) { syncSize(canvas, state); }
                 if (state.ctx) { state.ctx.drawImage(preload, 0, 0, canvas.width, canvas.height); }
-                state.dirty = true;
-                // Re-encode ke JPEG ringkas saat preload (PNG lama → JPEG baru).
-                if (field) {
-                    field.value = toJpegDataURL(canvas);
-                }
+                state.hasImage = true;
+                state.dirty = false;
                 wrap && wrap.classList.add('has-signature');
                 if (status) {
                     status.classList.add('is-ready');
-                    status.innerHTML = '<i class="ti ti-circle-check"></i> Siap disimpan';
+                    status.innerHTML = '<i class="ti ti-circle-check"></i> Tersimpan';
                 }
             };
             preload.src = field.value;
@@ -218,6 +218,7 @@
             clearBtn.addEventListener('click', function () {
                 state.ctx.clearRect(0, 0, canvas.width, canvas.height);
                 state.dirty = false;
+                state.hasImage = false;
                 setReady(canvas, state, false);
             });
         }
@@ -316,6 +317,7 @@
             }
             st.ctx.clearRect(0, 0, canvas.width, canvas.height);
             st.dirty = false;
+            st.hasImage = false;
             setReady(canvas, st, false);
         },
         isDirty: function (canvas) {

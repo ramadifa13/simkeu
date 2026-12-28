@@ -44,6 +44,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'&&$schemaReady){
         if($shift===''||mb_strlen($shift)>80)throw new RuntimeException('Shift Teller wajib diisi, maksimal 80 karakter.');
         if(!in_array($lpm,$lpmOptions,true))throw new RuntimeException('Periode LPM tidak valid.');
         if($action==='generate'){
+            if(cutoffHarianSaldoAwal($db,$tanggal)===null)throw new RuntimeException('Saldo awal untuk tanggal jurnal belum tersedia atau Cut Off tanggal sebelumnya belum disetujui. Aktivasi tanggal saja tidak menetapkan saldo awal.');
             jurnalHarianBuat($db,$tanggal,(int)$_SESSION['user_id'],$shift,$lpm);
             $_SESSION['success']='Jurnal Harian tersimpan sebagai draf. Periksa, koreksi bila perlu, dan cetak sebelum Cut Off permanen.';
         }elseif($action==='edit'){
@@ -107,12 +108,12 @@ $page_title='Jurnal Harian';$pageTitle='Jurnal Harian';$pageSubtitle='Periksa da
     <section class="card"><div class="card-body">
         <h1 class="h2">Jurnal Harian · <?= htmlspecialchars(cutoffHarianNamaTanggal($tanggal),ENT_QUOTES,'UTF-8') ?></h1>
         <p><?= htmlspecialchars($coop,ENT_QUOTES,'UTF-8') ?> · Buat jurnal draf dari transaksi hari ini. Draf masih dapat diperbarui dan dikoreksi sebelum dikunci.</p>
-        <?php if($effectiveDate===null): ?><div class="alert alert-warning">Jurnal baru aktif setelah Admin menetapkan saldo awal. Tanggal mulai yang disepakati: 7 Desember 2026.</div><?php endif; ?>
+        <?php if($effectiveDate===null): ?><div class="alert alert-warning">Saldo awal kas belum tercatat untuk tanggal ini. Aktivasi tanggal Cut Off mundur hanya membuka akses tanggal; Admin perlu memastikan ada saldo awal Rp7.000.000 di menu Saldo Awal Kas dengan tanggal efektif paling lambat <?= htmlspecialchars(cutoffHarianNamaTanggal($tanggal),ENT_QUOTES,'UTF-8') ?>.</div><?php elseif($saldoAwalJournal===null): ?><div class="alert alert-warning">Saldo awal tercatat mulai <?= htmlspecialchars(cutoffHarianNamaTanggal($effectiveDate),ENT_QUOTES,'UTF-8') ?>, tetapi tanggal ini masih terhalang aktivitas atau Cut Off sebelumnya yang belum disetujui.</div><?php endif; ?>
         <form method="post" class="row g-3 align-items-end">
             <?= layananToken() ?><input type="hidden" name="action" value="generate">
             <div class="col-md-5"><label class="form-label" for="shift">Shift Teller</label><input class="form-control" name="shift" id="shift" maxlength="80" value="<?= htmlspecialchars($shift,ENT_QUOTES,'UTF-8') ?>" required></div>
             <div class="col-md-3"><label class="form-label" for="lpm">Periode LPM</label><select class="form-select" name="lpm" id="lpm"><?php foreach($lpmOptions as $option): ?><option value="<?= htmlspecialchars($option,ENT_QUOTES,'UTF-8') ?>" <?= $lpm===$option?'selected':'' ?>><?= htmlspecialchars($option,ENT_QUOTES,'UTF-8') ?></option><?php endforeach; ?></select></div>
-            <div class="col-auto"><button class="btn btn-success" type="submit" <?= $effectiveDate===null?'disabled':'' ?>>Buat Jurnal Harian</button></div>
+            <div class="col-auto"><button class="btn btn-success" type="submit" <?= $saldoAwalJournal===null?'disabled':'' ?>>Buat Jurnal Harian</button></div>
         </form>
     </div></section>
     <?php else: ?>

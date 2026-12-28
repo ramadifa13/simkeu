@@ -18,11 +18,11 @@ $next_date = date('Y-m-d', strtotime($selected_date . ' +1 day'));
 $is_today = $selected_date === date('Y-m-d');
 
 if (isset($_GET['export_pdf']) && (string) $_GET['export_pdf'] === '1') {
-    header('Location: ' . $laporanHarianExportPrefix . 'cetak_laporan_harian.php?' . http_build_query(['tanggal' => $selected_date]));
+    header('Location: laporan_periode.php?' . http_build_query(['dari' => $selected_date, 'sampai' => $selected_date, 'format' => 'pdf']));
     exit();
 }
 if (isset($_GET['export_excel']) && (string) $_GET['export_excel'] === '1') {
-    header('Location: ' . $laporanHarianExportPrefix . 'export_excel_harian.php?' . http_build_query(['tanggal' => $selected_date]));
+    header('Location: laporan_periode.php?' . http_build_query(['dari' => $selected_date, 'sampai' => $selected_date, 'format' => 'excel']));
     exit();
 }
 
@@ -166,12 +166,13 @@ $countKas = count($kas_transactions);
                         <p class="ui-dash-meta mb-0">Ringkasan simpanan, angsuran, dan kas per tanggal</p>
                     </div>
                     <div class="ui-dash-header-actions">
-                        <a href="?export_pdf=1&amp;<?php echo htmlspecialchars($exportQs); ?>" class="btn btn-outline-danger btn-sm" target="_blank" rel="noopener">
+                        <a href="laporan_periode.php?bulan=<?php echo htmlspecialchars(date('Y-m',strtotime($selected_date)),ENT_QUOTES,'UTF-8'); ?>&amp;format=pdf" class="btn btn-outline-danger btn-sm" target="_blank" rel="noopener">
                             <i class="ti ti-file-type-pdf me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">PDF</span>
                         </a>
-                        <a href="?export_excel=1&amp;<?php echo htmlspecialchars($exportQs); ?>" class="btn btn-outline-success btn-sm">
+                        <a href="laporan_periode.php?bulan=<?php echo htmlspecialchars(date('Y-m',strtotime($selected_date)),ENT_QUOTES,'UTF-8'); ?>&amp;format=excel" class="btn btn-outline-success btn-sm">
                             <i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">Excel</span>
                         </a>
+                        <a href="laporan_periode.php?bulan=<?php echo htmlspecialchars(date('Y-m',strtotime($selected_date)),ENT_QUOTES,'UTF-8'); ?>" class="btn btn-outline-light btn-sm">Pilih Periode</a>
                     </div>
                 </header>
 

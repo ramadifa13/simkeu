@@ -48,9 +48,10 @@ function simkeu_menu_for_role(string $role): array
             ],
             [
                 'title' => 'Laporan', 'icon' => 'ti ti-chart-bar',
-                'pages' => ['laporan_harian.php', 'laporan_simpanan.php', 'laporan_lunas.php', 'laporan_denda.php', 'closing_angsuran.php'],
+                'pages' => ['laporan_harian.php', 'laporan_periode.php', 'laporan_simpanan.php', 'laporan_lunas.php', 'laporan_denda.php', 'closing_angsuran.php'],
                 'children' => [
                     ['title' => 'Harian', 'icon' => 'ti ti-calendar-stats', 'href' => 'laporan_harian.php', 'pages' => ['laporan_harian.php']],
+                    ['title' => 'Keseluruhan / Periode', 'icon' => 'ti ti-calendar-month', 'href' => 'laporan_periode.php', 'pages' => ['laporan_periode.php']],
                     ['title' => 'Simpanan', 'icon' => 'ti ti-pig-money', 'href' => 'laporan_simpanan.php', 'pages' => ['laporan_simpanan.php']],
                     ['title' => 'Laporan Lunas', 'icon' => 'ti ti-circle-check', 'href' => 'laporan_lunas.php', 'pages' => ['laporan_lunas.php']],
                     ['title' => 'Laporan Denda', 'icon' => 'ti ti-receipt-2', 'href' => 'laporan_denda.php', 'pages' => ['laporan_denda.php']],
@@ -121,9 +122,10 @@ function simkeu_menu_for_role(string $role): array
             ],
             [
                 'title' => 'Laporan', 'icon' => 'ti ti-chart-bar',
-                'pages' => ['laporan_harian.php', 'laporan_simpanan.php', 'laporan_transaksi.php', 'laporan_kas.php', 'kas_tambahan.php', 'laporan_pinjaman.php', 'laporan_angsuran.php', 'laporan_lunas.php', 'laporan_denda.php', 'closing_angsuran.php', 'closing_keuangan.php', 'laporan_laba.php'],
+                'pages' => ['laporan_harian.php', 'laporan_periode.php', 'laporan_simpanan.php', 'laporan_transaksi.php', 'laporan_kas.php', 'kas_tambahan.php', 'laporan_pinjaman.php', 'laporan_angsuran.php', 'laporan_lunas.php', 'laporan_denda.php', 'closing_angsuran.php', 'closing_keuangan.php', 'laporan_laba.php'],
                 'children' => [
                     ['title' => 'Harian', 'icon' => 'ti ti-calendar-stats', 'href' => 'laporan_harian.php', 'pages' => ['laporan_harian.php']],
+                    ['title' => 'Keseluruhan / Periode', 'icon' => 'ti ti-calendar-month', 'href' => 'laporan_periode.php', 'pages' => ['laporan_periode.php']],
                     ['title' => 'Simpanan', 'icon' => 'ti ti-pig-money', 'href' => 'laporan_simpanan.php', 'pages' => ['laporan_simpanan.php']],
                     ['title' => 'Pinjaman', 'icon' => 'ti ti-report-money', 'href' => 'laporan_pinjaman.php', 'pages' => ['laporan_pinjaman.php']],
                     ['title' => 'Angsuran', 'icon' => 'ti ti-calendar-due', 'href' => 'laporan_angsuran.php', 'pages' => ['laporan_angsuran.php']],

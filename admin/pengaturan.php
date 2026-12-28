@@ -26,8 +26,11 @@ if ($_POST && isset($_POST['update_perjanjian'])) {
         $ttd = bacaTtdRequest('ttd_admin', 'Tanda tangan Admin');
         if ($ttd === '') $ttd = (string) ($lama['ttd_admin'] ?? '');
         $ttd = validasiTtdDataUrl($ttd, 'Tanda tangan Admin');
+        if ($ttd === '') throw new Exception('Tanda tangan Admin wajib diisi.');
         $stmt = $db->prepare("UPDATE pengaturan_perjanjian SET nama_pihak_pertama=?,nik_pihak_pertama=?,alamat_pihak_pertama=?,telepon_pihak_pertama=?,jabatan_admin=?, template_default=?, isi_ringkas=?, isi_lengkap=?, ttd_admin=?, updated_by=? WHERE id=1");
         $stmt->execute([$nama_pihak_pertama,$nik_pihak_pertama,$alamat_pihak_pertama,$telepon_pihak_pertama,$jabatan, $versi, $ringkas, $lengkap, $ttd, $_SESSION['user_id']]);
+        $saved = (string)$db->query('SELECT ttd_admin FROM pengaturan_perjanjian WHERE id=1')->fetchColumn();
+        if ($saved === '' || !hash_equals($ttd,$saved)) throw new Exception('TTD belum tersimpan di database. Periksa kapasitas kolom dan log server.');
         $_SESSION['success'] = 'Pengaturan surat perjanjian dan TTD Admin berhasil disimpan. Perubahan berlaku untuk pencairan berikutnya.';
     } catch (Exception $e) { $_SESSION['error'] = 'Gagal menyimpan pengaturan perjanjian: ' . $e->getMessage(); }
     header('Location: pengaturan.php'); exit();
@@ -489,52 +492,15 @@ $logoPdfAda = !empty($koperasi['logo_pdf']) && is_file($logoPdfPath);
                 </div>
             </div>
     <?php include __DIR__ . '/../includes/layout/shell_end.php'; ?>
-    <script src="../assets/js/tanda-tangan-layanan.js?v=20261029-2"></script>
     <script>
     (function(){
       var c=document.getElementById('ttdAdminCanvas'); if(!c)return;
-      var existing=<?php echo json_encode((string)($pengaturan_perjanjian['ttd_admin'] ?? '')); ?>;
-      if(window.SimkeuSignaturePad){ SimkeuSignaturePad.bind(c); SimkeuSignaturePad.resize(document); }
-      var saving=false;
-      document.getElementById('formPerjanjian').addEventListener('submit',async function(e){
-        e.preventDefault();
-        if(saving)return;
+      document.getElementById('formPerjanjian').addEventListener('submit',function(e){
         var field=document.getElementById('ttd_admin');
-        var hasTtd=(field&&field.value)||existing;
-        if(!hasTtd){alert('TTD Admin wajib dibuat.');return;}
-        var form=this, button=form.querySelector('button[type="submit"]');
-        saving=true;button.disabled=true;
-        try {
-          var data=new FormData(form);
-          data.delete('ttd_admin');
-          data.set('update_perjanjian','1');
-          var dirty=window.SimkeuSignaturePad ? SimkeuSignaturePad.isDirty(c) : !!field.value;
-          if(dirty || (field && field.value && field.value !== existing)){
-            if(!window.SimkeuSignaturePad || !SimkeuSignaturePad.toJpegBlob){
-              throw new Error('Modul tanda tangan belum dimuat. Refresh halaman lalu coba lagi.');
-            }
-            var blob=await SimkeuSignaturePad.toJpegBlob(c);
-            if(!blob)throw new Error('Tanda tangan gagal dibuat. Silakan coba lagi.');
-            if(blob.size>1024*1024)throw new Error('Tanda tangan melebihi 1 MB.');
-            data.delete('ttd_admin');
-            data.append('ttd_admin_file',blob,'ttd-admin.jpg');
-          }
-          var response=await fetch(form.action,{method:'POST',body:data,credentials:'same-origin',redirect:'manual'});
-          if(response.type==='opaqueredirect'||response.status===0){
-            window.location.assign(form.action||window.location.href);
-            return;
-          }
-          if(response.status>=300&&response.status<400){
-            window.location.assign(response.headers.get('Location')||form.action||window.location.href);
-            return;
-          }
-          if(!response.ok)throw new Error(response.status===403
-            ?'Server menolak penyimpanan (403). Periksa log keamanan hosting pada waktu penyimpanan ini.'
-            :'Penyimpanan gagal (HTTP '+response.status+'). Silakan coba lagi.');
-          throw new Error('Respons penyimpanan tidak sesuai. Periksa sesi login dan konfigurasi hosting.');
-        } catch(error) {
-          alert(error.message || 'Koneksi gagal. Silakan coba lagi.');
-        } finally {saving=false;button.disabled=false;}
+        if(window.SimkeuSignaturePad && SimkeuSignaturePad.isDirty(c)){
+          field.value=SimkeuSignaturePad.toJpegDataURL(c);
+        }
+        if(!field.value){e.preventDefault();alert('TTD Admin wajib dibuat dan disimpan.');}
       });
     })();
     </script>
