@@ -603,6 +603,7 @@ if (!function_exists('dashboardLoadStaffData')) {
         $finance = [
             'saldo_awal' => 7000000.0, 'piutang_pokok' => $sisaPokok,
             'total_bunga' => 0.0, 'bunga_agt' => 0.0, 'bunga_agtj' => 0.0,
+            'sisa_bunga_agt' => 0.0, 'sisa_bunga_agtj' => 0.0,
             'bank_transfer' => 0.0, 'total_aset' => 0.0, 'shu' => 0.0,
             'pencairan_hari_ini' => 0.0, 'pencairan_hari_ini_persen' => 0.0,
             'series' => [],
@@ -615,6 +616,22 @@ if (!function_exists('dashboardLoadStaffData')) {
             $finance['pencairan_hari_ini'] = (float)dashboardFetchScalar($db, 'SELECT COALESCE(SUM(jumlah_pinjaman),0) FROM pinjaman WHERE DATE(tanggal_pencairan)=?', [$today]);
             $finance['pencairan_hari_ini_persen'] = $totalPencairan > 0 ? round($finance['pencairan_hari_ini'] / $totalPencairan * 100, 1) : 0.0;
             $finance['piutang_pokok'] = (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(sisa_pokok),0) FROM pinjaman WHERE status IN ('aktif','macet') AND sisa_pokok>0");
+            try {
+            $unpaidInterest = dashboardFetchRow($db, "SELECT
+                COALESCE(SUM(CASE WHEN COALESCE(jp.memerlukan_jaminan,0)=0 THEN GREATEST(0,a.bunga-COALESCE(bayar.bunga_dibayar,0)) ELSE 0 END),0) AS agt,
+                COALESCE(SUM(CASE WHEN COALESCE(jp.memerlukan_jaminan,0)=1 THEN GREATEST(0,a.bunga-COALESCE(bayar.bunga_dibayar,0)) ELSE 0 END),0) AS agtj
+                FROM angsuran a
+                JOIN pinjaman p ON p.id=a.pinjaman_id
+                JOIN jenis_pinjaman jp ON jp.id=p.jenis_pinjaman_id
+                LEFT JOIN (SELECT pa.angsuran_id,SUM(pa.bunga) AS bunga_dibayar
+                    FROM pembayaran_angsuran_alokasi pa
+                    JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id AND b.status='diterima'
+                    GROUP BY pa.angsuran_id) bayar ON bayar.angsuran_id=a.id
+                WHERE a.status<>'lunas' AND a.nonaktif_jadwal IS NULL
+                  AND p.status IN ('aktif','macet','reschedule')");
+            $finance['sisa_bunga_agt'] = (float)($unpaidInterest['agt'] ?? 0);
+            $finance['sisa_bunga_agtj'] = (float)($unpaidInterest['agtj'] ?? 0);
+            } catch (Throwable $e) { error_log('Dashboard sisa bunga: '.$e->getMessage()); }
             try {
                 $interest = dashboardFetchRow($db, "SELECT
                     COALESCE(SUM(CASE WHEN COALESCE(jp.memerlukan_jaminan,0)=0 THEN a.bunga ELSE 0 END),0) AS agt,
