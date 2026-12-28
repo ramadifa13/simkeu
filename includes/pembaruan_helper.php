@@ -358,9 +358,10 @@ function alokasiPembayaranFIFO(PDO $db, int $pinjamanId, float $jumlah): array
         $tunggakan = max(0.0, (float)$row['jumlah_angsuran'] - (float)$row['jumlah_terbayar']);
         if ($tunggakan <= 0.005) continue;
         $nilai = min($sisa, $tunggakan);
-        $proporsiPokok = (float)$row['jumlah_angsuran'] > 0 ? (float)$row['pokok'] / (float)$row['jumlah_angsuran'] : 0;
         $pokokSisa = max(0.0, (float)$row['pokok'] - (float)$row['pokok_teralokasi']);
-        $pokok = $nilai >= $tunggakan - 0.005 ? $pokokSisa : min($pokokSisa, round($nilai * $proporsiPokok, 2));
+        // Setoran sebagian mengurangi pokok terlebih dahulu. Bunga baru
+        // terbayar setelah pokok cicilan ini tertutup.
+        $pokok = min($nilai, $pokokSisa);
         $bunga = round($nilai - $pokok, 2);
         $alokasi[] = ['angsuran_id' => (int)$row['id'], 'angsuran_ke' => (int)$row['angsuran_ke'], 'jumlah' => $nilai, 'pokok' => $pokok, 'bunga' => $bunga, 'jumlah_terbayar_sebelum' => (float)$row['jumlah_terbayar'], 'jumlah_angsuran' => (float)$row['jumlah_angsuran'], 'tanggal_jatuh_tempo' => $row['tanggal_jatuh_tempo']];
         $sisa = round($sisa - $nilai, 2);
