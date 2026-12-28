@@ -63,6 +63,26 @@ $piutangDetail = [
     ['label' => 'Sisa bunga AGTJ', 'value' => formatRupiah($sisaBungaAGTJ), 'note' => number_format($sisaBungaTotal > 0 ? $sisaBungaAGTJ / $sisaBungaTotal * 100 : 0, 1, ',', '.') . '%'],
     ['label' => 'Total sisa bunga', 'value' => formatRupiah($sisaBungaTotal)],
 ];
+if (!empty($finance['rincian_sisa_bunga_agtj'])) {
+    $jadwalAGTJ = 0.0;
+    $lunasAGTJ = 0.0;
+    $terbayarAGTJ = 0.0;
+    foreach ($finance['rincian_sisa_bunga_agtj'] as $loanInterest) {
+        $jadwalAGTJ += (float)$loanInterest['bunga_jadwal'];
+        $lunasAGTJ += (float)$loanInterest['bunga_lunas'];
+        $terbayarAGTJ += (float)$loanInterest['bunga_terbayar'];
+    }
+    $piutangDetail[] = ['label' => 'Bunga AGTJ seluruh jadwal aktif', 'value' => formatRupiah($jadwalAGTJ)];
+    $piutangDetail[] = ['label' => 'Bunga AGTJ angsuran lunas', 'value' => '- ' . formatRupiah($lunasAGTJ)];
+    $piutangDetail[] = ['label' => 'Bunga AGTJ terbayar sebagian', 'value' => '- ' . formatRupiah($terbayarAGTJ)];
+    foreach ($finance['rincian_sisa_bunga_agtj'] as $loanInterest) {
+        $piutangDetail[] = [
+            'label' => 'AGTJ · ' . (string)$loanInterest['nama_lengkap'] . ' (' . (string)$loanInterest['kode_pinjaman'] . ')',
+            'value' => formatRupiah((float)$loanInterest['bunga_sisa']),
+            'note' => 'Jadwal ' . formatRupiah((float)$loanInterest['bunga_jadwal']) . ' · lunas ' . formatRupiah((float)$loanInterest['bunga_lunas']) . ' · sebagian ' . formatRupiah((float)$loanInterest['bunga_terbayar']),
+        ];
+    }
+}
 $kasCutoff = $d['stat_kas']['rincian_cutoff'] ?? null;
 $kasDetail = $kasCutoff ? [
     ['label' => 'Saldo awal per ' . $kasCutoff['tanggal_awal'], 'value' => formatRupiah((float)$kasCutoff['saldo_awal'])],

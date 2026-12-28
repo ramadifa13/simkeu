@@ -1115,6 +1115,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                         <div class="ui-mobile-cards d-md-none p-3">
                             <?php foreach ($angsuran_list as $angsuran):
                                 $pbM = isset($pembatalan[$angsuran['id']]) ? $pembatalan[$angsuran['id']] : null;
+                                $sisaAngsuranM = $angsuran['status'] === 'lunas' ? 0.0 : max(0.0, (float)$angsuran['jumlah_angsuran'] - (float)($angsuran['jumlah_terbayar'] ?? 0));
                                 $statusLabel = $angsuran['status'] == 'lunas' ? 'Lunas' : ($angsuran['status'] == 'telat' ? 'Telat' : 'Belum Bayar');
                                 $statusClass = $angsuran['status'] == 'lunas' ? 'success' : ($angsuran['status'] == 'telat' ? 'warning' : 'danger');
                                 $aksiM = angsuranItemAksiMenu($db, $angsuran, $keranjangIds, $pbM);
@@ -1127,7 +1128,8 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                     </div>
                                     <span class="badge bg-<?php echo $statusClass; ?>"><?php echo $statusLabel; ?></span>
                                 </div>
-                                <div class="ui-mobile-card-value mb-1"><?php echo formatRupiah($angsuran['jumlah_angsuran']); ?></div>
+                                <div class="ui-mobile-card-value mb-1">Sisa angsuran <?php echo formatRupiah($sisaAngsuranM); ?></div>
+                                <?php if ((float)($angsuran['jumlah_terbayar'] ?? 0) > 0): ?><div class="ui-mobile-card-meta">Angsuran awal <?php echo formatRupiah($angsuran['jumlah_angsuran']); ?> · sudah dibayar <?php echo formatRupiah($angsuran['jumlah_terbayar']); ?></div><?php endif; ?>
                                 <?php if ((float)$angsuran['denda'] > 0): ?>
                                     <div class="ui-mobile-card-meta text-danger">Denda <?php echo formatRupiah($angsuran['denda']); ?></div>
                                 <?php endif; ?>
@@ -1157,7 +1159,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                         <th class="text-end">Pokok</th>
                                         <th class="text-end">Bunga</th>
                                         <th class="text-end">Denda</th>
-                                        <th class="text-end">Total</th>
+                                        <th class="text-end">Sisa Angsuran</th>
                                         <th>Status</th>
                                         <th class="text-end">Aksi</th>
                                     </tr>
@@ -1165,6 +1167,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                 <tbody>
                                     <?php foreach ($angsuran_list as $angsuran):
                                         $pb = isset($pembatalan[$angsuran['id']]) ? $pembatalan[$angsuran['id']] : null;
+                                        $sisaAngsuran = $angsuran['status'] === 'lunas' ? 0.0 : max(0.0, (float)$angsuran['jumlah_angsuran'] - (float)($angsuran['jumlah_terbayar'] ?? 0));
                                         $menunggu = $pb && $pb['status'] === 'menunggu';
                                         $prio = angsuranPrioBaris($angsuran, $pb);
                                         $aksi = angsuranItemAksiMenu($db, $angsuran, $keranjangIds, $pb);
@@ -1190,7 +1193,7 @@ $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
                                         <td class="text-end"><?php echo formatRupiah($angsuran['pokok']); ?></td>
                                         <td class="text-end"><?php echo formatRupiah($angsuran['bunga']); ?></td>
                                         <td class="text-end text-danger"><?php echo formatRupiah($angsuran['denda']); ?></td>
-                                        <td class="text-end fw-semibold"><?php echo formatRupiah($angsuran['jumlah_angsuran']); ?></td>
+                                        <td class="text-end fw-semibold"><?php echo formatRupiah($sisaAngsuran); ?><?php if ((float)($angsuran['jumlah_terbayar'] ?? 0) > 0): ?><br><small class="text-muted fw-normal">Awal <?php echo formatRupiah($angsuran['jumlah_angsuran']); ?> · dibayar <?php echo formatRupiah($angsuran['jumlah_terbayar']); ?></small><?php endif; ?></td>
                                         <td data-filter="<?php echo htmlspecialchars($filterLabel); ?>">
                                             <?php if ($angsuran['status'] == 'lunas' && $menunggu): ?>
                                                 <span class="badge bg-warning text-dark">Pengajuan Pembatalan</span>
