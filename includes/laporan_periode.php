@@ -40,7 +40,7 @@ foreach($rows as $row){
     if($row['jenis']==='masuk'){
         $masuk+=$value;
         if($row['kode_jenis']==='ANG')$angsuran+=$value;
-        elseif($row['kode_jenis']!==null)$simpanan+=$value;
+        elseif($row['kode_jenis']!==null && !in_array($row['kode_jenis'],['BONUS','SHU'],true))$simpanan+=$value;
     }else{$keluar+=$value;}
 }
 $e=static fn($value)=>htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8');
@@ -69,27 +69,28 @@ if($format==='pdf'){
     $pdf->SetTitle($title);$pdf->AddPage();
     $logo=statementLogoForTcpdf(statementLogoPath($coop));
     if($logo && is_file($logo)){
-        try{$pdf->Image($logo,12,11,17,17);}catch(Throwable $ignore){}
+        try{$pdf->Image($logo,12,12,16,16);}catch(Throwable $ignore){}
     }
-    $pdf->SetFont('dejavusans','B',12);$pdf->SetX(32);
+    $pdf->SetTextColor(8,66,41);$pdf->SetFont('dejavusans','B',12);$pdf->SetXY(32,12);
     $pdf->Cell(0,7,(string)($coop['nama']??APP_NAME),0,1);
-    $pdf->SetX(32);$pdf->SetFont('dejavusans','',9);$pdf->Cell(0,6,$title,0,1);
-    $pdf->Ln(5);
-    $pdf->SetFont('dejavusans','',8);
-    $summary='<b>Total masuk:</b> '.$e($rp($masuk)).' &nbsp; <b>Total keluar:</b> '.$e($rp($keluar)).' &nbsp; <b>Selisih:</b> '.$e($rp($masuk-$keluar)).'<br><b>Angsuran masuk:</b> '.$e($rp($angsuran)).' &nbsp; <b>Simpanan masuk:</b> '.$e($rp($simpanan)).' &nbsp; <b>Pinjaman cair:</b> '.$e($rp($loanTotal));
-    $pdf->writeHTML($summary.'<br><br>',true,false,true,false,'');
-    $html='<table border="1" cellpadding="4"><thead><tr style="background-color:#e1efe7;font-weight:bold"><th width="14%">Tanggal</th><th width="13%">Kode</th><th width="17%">Anggota</th><th width="9%">Jenis</th><th width="23%">Uraian</th><th width="12%">Masuk</th><th width="12%">Keluar</th></tr></thead><tbody>';
-    foreach($rows as $row){
-        $html.='<tr><td>'.$e($row['tanggal']).'</td><td>'.$e($row['kode_transaksi']).'</td><td>'.$e($row['nama_lengkap']).'</td><td>'.$e($row['kode_jenis']).'</td><td>'.$e($row['keterangan']).'</td><td align="right">'.($row['jenis']==='masuk'?$e($rp($row['jumlah'])):'').'</td><td align="right">'.($row['jenis']==='keluar'?$e($rp($row['jumlah'])):'').'</td></tr>';
-    }
-    $html.='</tbody></table>';
-    if(!$rows)$html='<p>Tidak ada transaksi pada periode ini.</p>';
-    $pdf->writeHTML($html,true,false,true,false,'');
-    if($loans){
-        $loanHtml='<h3>Pinjaman cair dalam periode</h3><table border="1" cellpadding="4"><tr style="background-color:#e1efe7;font-weight:bold"><th width="18%">Tanggal</th><th width="28%">Kode Pinjaman</th><th width="34%">Anggota</th><th width="20%">Nominal</th></tr>';
-        foreach($loans as $loan)$loanHtml.='<tr><td>'.$e($loan['tanggal_pencairan']).'</td><td>'.$e($loan['kode_pinjaman']).'</td><td>'.$e($loan['nama_lengkap']).'</td><td align="right">'.$e($rp($loan['jumlah_pinjaman'])).'</td></tr>';
-        $pdf->writeHTML($loanHtml.'</table>',true,false,true,false,'');
-    }
+    $pdf->SetTextColor(40,40,40);$pdf->SetFont('dejavusans','',9);$pdf->SetX(32);
+    $pdf->Cell(0,6,'LAPORAN KESELURUHAN / PERIODE',0,1);
+    $pdf->SetDrawColor(8,66,41);$pdf->SetLineWidth(.7);$pdf->Line(12,32,$pdf->getPageWidth()-12,32);
+    $pdf->SetY(36);$pdf->SetFont('dejavusans','',8);
+    $pdf->Cell(0,6,'Periode: '.$from.' s.d. '.$to,0,1);
+    $summary='<table cellpadding="6" border="1"><tr style="background-color:#e1efe7;font-weight:bold"><td width="34%">Pinjaman cair: '.$e($rp($loanTotal)).' ('.count($loans).' pinjaman)</td><td width="33%">Angsuran masuk: '.$e($rp($angsuran)).'</td><td width="33%">Simpanan masuk: '.$e($rp($simpanan)).'</td></tr></table>';
+    $pdf->writeHTML($summary.'<br>',true,false,true,false,'');
+    $loanHtml='<h3>Pinjaman cair dalam periode</h3><table border="1" cellpadding="4"><tr style="background-color:#e1efe7;font-weight:bold"><th width="18%">Tanggal</th><th width="28%">Kode Pinjaman</th><th width="34%">Anggota</th><th width="20%">Nominal Cair</th></tr>';
+    foreach($loans as $loan)$loanHtml.='<tr><td>'.$e($loan['tanggal_pencairan']).'</td><td>'.$e($loan['kode_pinjaman']).'</td><td>'.$e($loan['nama_lengkap']).'</td><td align="right">'.$e($rp($loan['jumlah_pinjaman'])).'</td></tr>';
+    if(!$loans)$loanHtml.='<tr><td colspan="4">Tidak ada pinjaman cair pada periode ini.</td></tr>';
+    $loanHtml.='<tr style="background-color:#e1efe7;font-weight:bold"><td colspan="3">TOTAL PINJAMAN CAIR</td><td align="right">'.$e($rp($loanTotal)).'</td></tr></table>';
+    $pdf->writeHTML($loanHtml,true,false,true,false,'');
+    $paymentRows=array_values(array_filter($rows,static fn($row)=>$row['jenis']==='masuk' && ($row['kode_jenis']==='ANG' || ($row['kode_jenis']!==null && !in_array($row['kode_jenis'],['BONUS','SHU'],true)))));
+    $paymentHtml='<h3>Angsuran dan simpanan masuk dalam periode</h3><table border="1" cellpadding="4"><tr style="background-color:#e1efe7;font-weight:bold"><th width="19%">Tanggal</th><th width="22%">Kode Transaksi</th><th width="29%">Anggota</th><th width="15%">Jenis</th><th width="15%">Nominal Masuk</th></tr>';
+    foreach($paymentRows as $row)$paymentHtml.='<tr><td>'.$e($row['tanggal']).'</td><td>'.$e($row['kode_transaksi']).'</td><td>'.$e($row['nama_lengkap']).'</td><td>'.$e($row['kode_jenis']==='ANG'?'Angsuran':'Simpanan').'</td><td align="right">'.$e($rp($row['jumlah'])).'</td></tr>';
+    if(!$paymentRows)$paymentHtml.='<tr><td colspan="5">Tidak ada angsuran atau simpanan masuk yang tercatat pada periode ini.</td></tr>';
+    $paymentHtml.='</table>';
+    $pdf->writeHTML($paymentHtml,true,false,true,false,'');
     $pdf->Output('laporan-periode-'.$from.'-'.$to.'.pdf','I');exit;
 }
 $query=http_build_query(['dari'=>$from,'sampai'=>$to]);
