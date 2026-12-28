@@ -19,6 +19,28 @@ $tanggalValid = static function (string $date): bool {
     return $parsed !== false && $parsed->format('Y-m-d') === $date;
 };
 $ready = cutoffHarianSaldoAwalSchemaAda($db);
+$tanggalBaru = (string)($_POST['tanggal_baru'] ?? $_GET['tanggal_baru'] ?? '2026-12-01');
+$cekPindahSaldo = static function (PDO $db, string $baru, array $opening) use ($tanggalValid): array {
+    $lama = (string)$opening['tanggal_efektif'];
+    if (!$tanggalValid($baru) || $baru >= $lama) return ['Tanggal baru harus lebih awal dari tanggal saldo awal saat ini.'];
+    $masalah = [];
+    $queries = [
+        ['SELECT COUNT(*) FROM kas_percobaan_arsip WHERE DATE(tanggal)>=? AND DATE(tanggal)<?', 'Ada mutasi kas yang sudah diarsipkan dalam rentang ini. Pulihkan dan rekonsiliasi riwayat kas terlebih dahulu.'],
+        ['SELECT COUNT(*) FROM kas WHERE DATE(tanggal)>=? AND DATE(tanggal)<?', 'Ada mutasi kas aktif dalam rentang ini.'],
+        ['SELECT COUNT(*) FROM teller_cutoff_harian WHERE tanggal>=? AND tanggal<?', 'Ada Cut Off dalam rentang ini.'],
+        ['SELECT COUNT(*) FROM teller_jurnal_harian WHERE tanggal>=? AND tanggal<?', 'Ada jurnal dalam rentang ini.'],
+        ['SELECT COUNT(*) FROM kas_saldo_awal WHERE tanggal_efektif>=? AND tanggal_efektif<?', 'Sudah ada saldo awal lain dalam rentang ini.'],
+    ];
+    foreach ($queries as [$sql, $message]) {
+        $q = $db->prepare($sql);
+        $q->execute([$baru, $lama]);
+        if ((int)$q->fetchColumn() > 0) $masalah[] = $message;
+    }
+    $q = $db->prepare('SELECT COUNT(*) FROM pinjaman WHERE tanggal_pencairan>=? AND tanggal_pencairan<?');
+    $q->execute([$baru, $lama]);
+    if ((int)$q->fetchColumn() > 0) $masalah[] = 'Ada pencairan pinjaman dalam rentang ini; rekonsiliasi transaksi diperlukan.';
+    return $masalah;
+};
 
 if (!$ready) {
     $error = 'Skema saldo awal kas belum tersedia. Jalankan database/migrations/MIGRASI_UNIVERSAL.sql terlebih dahulu.';
@@ -27,6 +49,31 @@ if (!$ready) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $ready) {
     try {
         layananValidasiToken();
+        if (isset($_POST['pindah_tanggal_saldo_awal'])) {
+            if (!$tanggalValid($tanggalBaru)) throw new RuntimeException('Tanggal efektif baru tidak valid.');
+            $alasan = trim((string)($_POST['alasan_perubahan'] ?? ''));
+            $backup = trim((string)($_POST['backup_referensi'] ?? ''));
+            if (mb_strlen($alasan) < 10 || mb_strlen($alasan) > 500) throw new RuntimeException('Alasan perubahan wajib diisi (10–500 karakter).');
+            if (mb_strlen($backup) < 5 || mb_strlen($backup) > 500 || (string)($_POST['backup_terverifikasi'] ?? '') !== '1') throw new RuntimeException('Backup database terbaru harus dibuat dan diverifikasi dahulu.');
+            if ((string)($_POST['konfirmasi'] ?? '') !== 'PINDAH SALDO AWAL') throw new RuntimeException('Ketik PINDAH SALDO AWAL untuk mengonfirmasi.');
+            $db->beginTransaction();
+            $db->query('SELECT id FROM koperasi WHERE id=1 FOR UPDATE')->fetchColumn();
+            $saldo = $db->query('SELECT * FROM kas_saldo_awal ORDER BY tanggal_efektif DESC,id DESC LIMIT 1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
+            if (!$saldo || (int)$db->query('SELECT COUNT(*) FROM kas_saldo_awal')->fetchColumn() !== 1) throw new RuntimeException('Perubahan tanggal hanya tersedia jika ada tepat satu saldo awal.');
+            $masalah = $cekPindahSaldo($db, $tanggalBaru, $saldo);
+            if ($masalah) throw new RuntimeException(implode(' ', $masalah));
+            $kas = $db->prepare('SELECT id,jenis,jumlah,tanggal FROM kas WHERE id=? FOR UPDATE');
+            $kas->execute([(int)$saldo['kas_id']]);
+            $barisKas = $kas->fetch(PDO::FETCH_ASSOC);
+            if (!$barisKas || $barisKas['jenis'] !== 'masuk' || abs((float)$barisKas['jumlah']-(float)$saldo['nominal']) > 0.01 || substr((string)$barisKas['tanggal'],0,10) !== $saldo['tanggal_efektif']) throw new RuntimeException('Baris kas saldo awal tidak cocok. Perubahan dibatalkan.');
+            $db->prepare('UPDATE kas SET tanggal=? WHERE id=?')->execute([$tanggalBaru.' 00:00:00',(int)$saldo['kas_id']]);
+            $db->prepare('UPDATE kas_saldo_awal SET tanggal_efektif=? WHERE id=?')->execute([$tanggalBaru,(int)$saldo['id']]);
+            $db->prepare('INSERT INTO kas_saldo_awal_perubahan (saldo_awal_id,tanggal_lama,tanggal_baru,nominal,alasan,backup_referensi,diubah_oleh) VALUES (?,?,?,?,?,?,?)')->execute([(int)$saldo['id'],$saldo['tanggal_efektif'],$tanggalBaru,$saldo['nominal'],$alasan,$backup,(int)$_SESSION['user_id']]);
+            $db->commit();
+            $_SESSION['success'] = 'Tanggal efektif saldo awal dipindah ke '.$tanggalBaru.' tanpa menambah nominal kas.';
+            header('Location: saldo_awal_kas.php?tanggal_mulai='.rawurlencode($tanggalBaru));
+            exit;
+        }
         if (!$tanggalValid($tanggalMulai)) throw new RuntimeException('Tanggal mulai tidak valid.');
         if ($tanggalMulai > date('Y-m-d')) throw new RuntimeException('Reset hanya dapat dijalankan pada tanggal efektif, setelah uang kas Rp7.000.000 tersedia. Siapkan backup dan jalankan sebelum Teller mencatat transaksi pada tanggal mulai.');
         $note = trim((string)($_POST['catatan'] ?? ''));
@@ -214,6 +261,28 @@ $page_title='Saldo Awal & Reset Kas';$pageTitle='Saldo Awal & Reset Kas';$pageSu
             <div class="alert alert-warning mb-0">Belum diproses. Tinjau jumlah dan nominal di bawah sebelum mengarsipkan mutasi kas.</div>
         <?php endif; ?>
     </div></section>
+
+    <?php if ($latestOpeningRow): ?>
+    <?php $hambatanPindah = $cekPindahSaldo($db, $tanggalBaru, $latestOpeningRow); ?>
+    <section class="card mb-3 border-info"><div class="card-body">
+        <h2 class="h3">Pindahkan tanggal efektif saldo awal</h2>
+        <p>Memindahkan tanggal saldo awal yang sudah ada, tanpa membuat saldo Rp7.000.000 kedua. Perubahan hanya bisa dilakukan bila riwayat kas dan Cut Off di antaranya kosong.</p>
+        <form method="get" class="row g-2 align-items-end mb-3">
+            <div class="col-sm-4"><label class="form-label" for="tanggalBaru">Tanggal efektif baru</label><input class="form-control" type="date" id="tanggalBaru" name="tanggal_baru" value="<?= htmlspecialchars($tanggalBaru,ENT_QUOTES,'UTF-8') ?>" required></div>
+            <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Periksa tanggal</button></div>
+        </form>
+        <?php if ($hambatanPindah): ?><div class="alert alert-warning"><strong>Belum dapat dipindahkan:</strong><ul class="mb-0"><?php foreach ($hambatanPindah as $hambatan): ?><li><?= htmlspecialchars($hambatan,ENT_QUOTES,'UTF-8') ?></li><?php endforeach; ?></ul></div><?php else: ?>
+        <div class="alert alert-info">Tanggal <?= htmlspecialchars($tanggalBaru,ENT_QUOTES,'UTF-8') ?> lolos pemeriksaan awal. Sistem akan memeriksa ulang saat disimpan.</div>
+        <form method="post" onsubmit="return confirm('Pindahkan tanggal efektif saldo awal ke <?= htmlspecialchars($tanggalBaru,ENT_QUOTES,'UTF-8') ?>?');">
+            <?= layananToken() ?><input type="hidden" name="tanggal_baru" value="<?= htmlspecialchars($tanggalBaru,ENT_QUOTES,'UTF-8') ?>">
+            <div class="mb-2"><label class="form-label" for="alasanPerubahan">Alasan perubahan</label><textarea class="form-control" id="alasanPerubahan" name="alasan_perubahan" minlength="10" maxlength="500" required></textarea></div>
+            <div class="mb-2"><label class="form-label" for="backupPindah">Nama/lokasi backup database terbaru</label><input class="form-control" id="backupPindah" name="backup_referensi" minlength="5" maxlength="500" required></div>
+            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="backup_terverifikasi" id="backupPindahOk" value="1" required><label class="form-check-label" for="backupPindahOk">Backup terbaru sudah diverifikasi dapat dipulihkan.</label></div>
+            <div class="mb-2"><label class="form-label" for="konfirmasiPindah">Ketik PINDAH SALDO AWAL</label><input class="form-control" id="konfirmasiPindah" name="konfirmasi" required></div>
+            <button class="btn btn-primary" type="submit" name="pindah_tanggal_saldo_awal" value="1">Pindahkan tanggal saldo awal</button>
+        </form><?php endif; ?>
+    </div></section>
+    <?php endif; ?>
 
     <section class="card mb-3"><div class="card-body">
         <h2 class="h3">1. Tanggal mulai dan pratinjau</h2>

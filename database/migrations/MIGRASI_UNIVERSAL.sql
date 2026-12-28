@@ -815,6 +815,20 @@ CREATE TABLE IF NOT EXISTS `kas_percobaan_arsip` (
   KEY `idx_kas_percobaan_tanggal` (`tanggal`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `kas_saldo_awal_perubahan` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `saldo_awal_id` BIGINT NOT NULL,
+  `tanggal_lama` DATE NOT NULL,
+  `tanggal_baru` DATE NOT NULL,
+  `nominal` DECIMAL(15,2) NOT NULL,
+  `alasan` VARCHAR(500) NOT NULL,
+  `backup_referensi` VARCHAR(500) NOT NULL,
+  `diubah_oleh` INT NOT NULL,
+  `diubah_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_kas_saldo_awal_perubahan_saldo` (`saldo_awal_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `kas_reset_harian_log` (
   `id` BIGINT NOT NULL AUTO_INCREMENT,
   `tanggal_mulai` DATE NOT NULL,
