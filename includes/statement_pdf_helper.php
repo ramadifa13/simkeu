@@ -95,6 +95,10 @@ class SimkeuStatementPDF extends TCPDF
 
     public function Header(): void
     {
+        if ($this->compactBrand) {
+            $this->SetFillColor(8,66,41);
+            $this->Rect(0,0,$this->getPageWidth(),43,'F');
+        }
         if ($this->watermarkPath !== '' && is_file($this->watermarkPath)) {
             $this->setAlpha(0.10);
             [$logoW,$logoH]=statementLogoDimensions($this->watermarkPath,24,14);
@@ -110,9 +114,9 @@ class SimkeuStatementPDF extends TCPDF
         }
         $pageW=$this->getPageWidth();
         if ($this->compactBrand) {
-            $this->SetTextColor(8,66,41); $this->SetXY(32,11); $this->SetFont('helvetica','B',13);
+            $this->SetTextColor(255,255,255); $this->SetXY(32,11); $this->SetFont('helvetica','B',13);
             $this->Cell($pageW-42,8,$this->organizationName,0,1,'L');
-            $this->SetTextColor(0,0,0); $this->SetXY(32,20); $this->SetFont('helvetica','B',11);
+            $this->SetXY(32,20); $this->SetFont('helvetica','B',11);
             $this->Cell($pageW-42,6,$this->documentTitle,0,1,'L');
             $this->SetXY(32,27); $this->SetFont('helvetica','I',8);
             $this->Cell($pageW-42,5,$this->documentSubtitle,0,1,'L');

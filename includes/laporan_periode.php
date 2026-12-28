@@ -27,13 +27,23 @@ $q = $db->prepare("SELECT k.id,k.tanggal,k.jenis,k.jumlah,k.saldo_sesudah,k.kete
     WHERE k.tanggal>=? AND k.tanggal<? ORDER BY k.tanggal,k.id");
 $q->execute([$from.' 00:00:00',(new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d').' 00:00:00']);
 $rows=$q->fetchAll(PDO::FETCH_ASSOC);
-$loanQuery=$db->prepare("SELECT p.tanggal_pencairan,p.kode_pinjaman,a.nama_lengkap,p.jumlah_pinjaman
+$loanQuery=$db->prepare("SELECT p.id,p.tanggal_pencairan,p.kode_pinjaman,a.nama_lengkap,p.jumlah_pinjaman
     FROM pinjaman p JOIN anggota a ON a.id=p.anggota_id
     WHERE p.tanggal_pencairan BETWEEN ? AND ? AND p.status IN ('aktif','lunas','macet','reschedule')
     ORDER BY p.tanggal_pencairan,p.id");
 $loanQuery->execute([$from,$to]);
 $loans=$loanQuery->fetchAll(PDO::FETCH_ASSOC);
 $loanTotal=array_sum(array_map(static fn($row)=>(float)$row['jumlah_pinjaman'],$loans));
+$installmentQuery=$db->prepare("SELECT lp.pinjaman_id,COALESCE(SUM(lp.jumlah),0) AS jumlah
+    FROM layanan_pembayaran lp
+    LEFT JOIN pembayaran_angsuran pa ON pa.id=lp.pembayaran_angsuran_id
+    LEFT JOIN kas k ON k.transaksi_id=COALESCE(lp.transaksi_id,pa.transaksi_id) AND k.jenis='masuk'
+    WHERE lp.jenis='angsuran' AND lp.dibatalkan_at IS NULL
+      AND COALESCE(k.tanggal,lp.created_at)>=? AND COALESCE(k.tanggal,lp.created_at)<?
+    GROUP BY lp.pinjaman_id");
+$installmentQuery->execute([$from.' 00:00:00',(new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d').' 00:00:00']);
+$installmentsByLoan=[];
+foreach($installmentQuery->fetchAll(PDO::FETCH_ASSOC) as $payment)$installmentsByLoan[(int)$payment['pinjaman_id']]=(float)$payment['jumlah'];
 $masuk=0.0;$keluar=0.0;$simpanan=0.0;$angsuran=0.0;
 foreach($rows as $row){
     $value=(float)$row['jumlah'];
@@ -43,6 +53,21 @@ foreach($rows as $row){
         elseif($row['kode_jenis']!==null && !in_array($row['kode_jenis'],['BONUS','SHU'],true))$simpanan+=$value;
     }else{$keluar+=$value;}
 }
+$angsuran=array_sum($installmentsByLoan);
+$paymentDetailQuery=$db->prepare("SELECT COALESCE(k.tanggal,lp.created_at) AS tanggal,
+        COALESCE(t.kode_transaksi,pa.kode_pembayaran,CONCAT('ANG-',lp.id)) AS kode_transaksi,
+        a.nama_lengkap,lp.jumlah
+    FROM layanan_pembayaran lp
+    JOIN pinjaman p ON p.id=lp.pinjaman_id
+    JOIN anggota a ON a.id=p.anggota_id
+    LEFT JOIN pembayaran_angsuran pa ON pa.id=lp.pembayaran_angsuran_id
+    LEFT JOIN transaksi t ON t.id=COALESCE(lp.transaksi_id,pa.transaksi_id)
+    LEFT JOIN kas k ON k.transaksi_id=t.id AND k.jenis='masuk'
+    WHERE lp.jenis='angsuran' AND lp.dibatalkan_at IS NULL
+      AND COALESCE(k.tanggal,lp.created_at)>=? AND COALESCE(k.tanggal,lp.created_at)<?
+    ORDER BY tanggal,lp.id");
+$paymentDetailQuery->execute([$from.' 00:00:00',(new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d').' 00:00:00']);
+$installmentRows=$paymentDetailQuery->fetchAll(PDO::FETCH_ASSOC);
 $e=static fn($value)=>htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8');
 $rp=static fn($value)=>'Rp '.number_format((float)$value,0,',','.');
 $title='Laporan Keseluruhan '.$from.' s.d. '.$to;
@@ -73,18 +98,26 @@ if($format==='pdf'){
     $pdf->SetMargins(10,49,10);$pdf->SetHeaderMargin(0);$pdf->SetFooterMargin(20);
     $pdf->SetAutoPageBreak(true,24);
     $pdf->SetTitle($title);$pdf->AddPage();
-    $pdf->SetFont('dejavusans','',8);
+    $pdf->SetTextColor(40,40,40);$pdf->SetFont('dejavusans','',8);
     $pdf->Cell(0,6,'Periode: '.$from.' s.d. '.$to,0,1);
     $summary='<table cellpadding="6" border="1"><tr style="background-color:#e1efe7;font-weight:bold"><td width="34%">Pinjaman cair: '.$e($rp($loanTotal)).' ('.count($loans).' pinjaman)</td><td width="33%">Angsuran masuk: '.$e($rp($angsuran)).'</td><td width="33%">Simpanan masuk: '.$e($rp($simpanan)).'</td></tr></table>';
     $pdf->writeHTML($summary.'<br>',true,false,true,false,'');
-    $loanHtml='<h3>Pinjaman cair dalam periode</h3><table border="1" cellpadding="4"><tr style="background-color:#e1efe7;font-weight:bold"><th width="18%">Tanggal</th><th width="28%">Kode Pinjaman</th><th width="34%">Anggota</th><th width="20%">Nominal Cair</th></tr>';
-    foreach($loans as $loan)$loanHtml.='<tr><td>'.$e($loan['tanggal_pencairan']).'</td><td>'.$e($loan['kode_pinjaman']).'</td><td>'.$e($loan['nama_lengkap']).'</td><td align="right">'.$e($rp($loan['jumlah_pinjaman'])).'</td></tr>';
-    if(!$loans)$loanHtml.='<tr><td colspan="4">Tidak ada pinjaman cair pada periode ini.</td></tr>';
-    $loanHtml.='<tr style="background-color:#e1efe7;font-weight:bold"><td colspan="3">TOTAL PINJAMAN CAIR</td><td align="right">'.$e($rp($loanTotal)).'</td></tr></table>';
+    $loanHtml='<h3>Pinjaman cair dalam periode</h3><table border="1" cellpadding="4"><tr style="background-color:#e1efe7;font-weight:bold"><th width="15%">Tanggal</th><th width="23%">Kode Pinjaman</th><th width="27%">Anggota</th><th width="17%">Angsuran Masuk</th><th width="18%">Nominal Cair</th></tr>';
+    $loanInstallmentTotal=0.0;
+    foreach($loans as $loan){
+        $loanInstallment=(float)($installmentsByLoan[(int)$loan['id']]??0);
+        $loanInstallmentTotal+=$loanInstallment;
+        $loanHtml.='<tr><td>'.$e($loan['tanggal_pencairan']).'</td><td>'.$e($loan['kode_pinjaman']).'</td><td>'.$e($loan['nama_lengkap']).'</td><td align="right">'.$e($rp($loanInstallment)).'</td><td align="right">'.$e($rp($loan['jumlah_pinjaman'])).'</td></tr>';
+    }
+    if(!$loans)$loanHtml.='<tr><td colspan="5">Tidak ada pinjaman cair pada periode ini.</td></tr>';
+    $loanHtml.='<tr style="background-color:#e1efe7;font-weight:bold"><td colspan="3">TOTAL PINJAMAN CAIR DALAM PERIODE</td><td align="right">'.$e($rp($loanInstallmentTotal)).'</td><td align="right">'.$e($rp($loanTotal)).'</td></tr></table>';
     $pdf->writeHTML($loanHtml,true,false,true,false,'');
-    $paymentRows=array_values(array_filter($rows,static fn($row)=>$row['jenis']==='masuk' && ($row['kode_jenis']==='ANG' || ($row['kode_jenis']!==null && !in_array($row['kode_jenis'],['BONUS','SHU'],true)))));
+    $paymentRows=[];
+    foreach($installmentRows as $row)$paymentRows[]=['tanggal'=>$row['tanggal'],'kode_transaksi'=>$row['kode_transaksi'],'nama_lengkap'=>$row['nama_lengkap'],'jenis_label'=>'Angsuran','jumlah'=>$row['jumlah']];
+    foreach($rows as $row)if($row['jenis']==='masuk' && $row['kode_jenis']!==null && !in_array($row['kode_jenis'],['ANG','BONUS','SHU'],true))$paymentRows[]=['tanggal'=>$row['tanggal'],'kode_transaksi'=>$row['kode_transaksi'],'nama_lengkap'=>$row['nama_lengkap'],'jenis_label'=>'Simpanan','jumlah'=>$row['jumlah']];
+    usort($paymentRows,static fn($a,$b)=>strcmp((string)$a['tanggal'],(string)$b['tanggal']));
     $paymentHtml='<h3>Angsuran dan simpanan masuk dalam periode</h3><table border="1" cellpadding="4"><tr style="background-color:#e1efe7;font-weight:bold"><th width="19%">Tanggal</th><th width="22%">Kode Transaksi</th><th width="29%">Anggota</th><th width="15%">Jenis</th><th width="15%">Nominal Masuk</th></tr>';
-    foreach($paymentRows as $row)$paymentHtml.='<tr><td>'.$e($row['tanggal']).'</td><td>'.$e($row['kode_transaksi']).'</td><td>'.$e($row['nama_lengkap']).'</td><td>'.$e($row['kode_jenis']==='ANG'?'Angsuran':'Simpanan').'</td><td align="right">'.$e($rp($row['jumlah'])).'</td></tr>';
+    foreach($paymentRows as $row)$paymentHtml.='<tr><td>'.$e($row['tanggal']).'</td><td>'.$e($row['kode_transaksi']).'</td><td>'.$e($row['nama_lengkap']).'</td><td>'.$e($row['jenis_label']).'</td><td align="right">'.$e($rp($row['jumlah'])).'</td></tr>';
     if(!$paymentRows)$paymentHtml.='<tr><td colspan="5">Tidak ada angsuran atau simpanan masuk yang tercatat pada periode ini.</td></tr>';
     $paymentHtml.='</table>';
     $pdf->writeHTML($paymentHtml,true,false,true,false,'');
