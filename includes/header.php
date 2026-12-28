@@ -42,6 +42,7 @@ if (isset($_SESSION['role']) && in_array($_SESSION['role'], ['admin', 'teller', 
         $headerNotif = layananHitungNotifikasi($db, $_SESSION['role'], (int)($_SESSION['user_id'] ?? 0));
         if ($_SESSION['role'] === 'admin') {
             $headerNotifItems = [
+                ['cutoff_menunggu', 'Cut Off Harian Teller menunggu persetujuan', '../notifikasi.php?target=cutoff_menunggu', 'ti-calendar-check'],
                 ['persetujuan', 'Pengajuan perlu disetujui', '../notifikasi.php?target=persetujuan', 'ti-file-pencil'],
                 ['tunda_cair', 'Pengajuan tunda cair (TC) perlu diputuskan', '../notifikasi.php?target=tunda_cair', 'ti-player-pause'],
                 ['pembatalan', 'Pembatalan angsuran perlu diputuskan', '../notifikasi.php?target=pembatalan', 'ti-calendar-off'],
@@ -56,6 +57,8 @@ if (isset($_SESSION['role']) && in_array($_SESSION['role'], ['admin', 'teller', 
             ];
         } elseif ($_SESSION['role'] === 'teller') {
             $headerNotifItems = [
+                ['cutoff_disetujui', 'Cut Off Harian disetujui Admin', '../notifikasi.php?target=cutoff_disetujui', 'ti-circle-check'],
+                ['cutoff_ditolak', 'Cut Off Harian ditolak Admin', '../notifikasi.php?target=cutoff_ditolak', 'ti-circle-x'],
                 ['pengajuan_menunggu', 'Pengajuan menunggu persetujuan Admin', '../notifikasi.php?target=pengajuan_menunggu', 'ti-hourglass'],
                 ['pengajuan_disetujui', 'Pengajuan disetujui Admin', '../notifikasi.php?target=pengajuan_disetujui', 'ti-circle-check'],
                 ['pengajuan_ditolak', 'Pengajuan ditolak Admin', '../notifikasi.php?target=pengajuan_ditolak', 'ti-circle-x'],

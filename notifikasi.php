@@ -11,6 +11,7 @@ $target = is_string($_GET['target'] ?? null) ? $_GET['target'] : '';
 $detailId = max(0, (int)($_GET['id'] ?? 0));
 $routes = [
     'admin' => [
+        'cutoff_menunggu' => 'admin/cutoff_harian.php',
         'persetujuan' => 'admin/persetujuan.php',
         'tunda_cair' => 'admin/pencairan.php',
         'pembatalan' => 'admin/angsuran.php',
@@ -26,6 +27,8 @@ $routes = [
         'mutasi_menunggu' => 'admin/mutasi_angsuran.php',
     ],
     'teller' => [
+        'cutoff_disetujui' => 'teller/cutoff_harian.php',
+        'cutoff_ditolak' => 'teller/cutoff_harian.php',
         'pengajuan_menunggu' => 'teller/pengajuan.php',
         'pengajuan_disetujui' => 'teller/pengajuan.php',
         'pengajuan_ditolak' => 'teller/pengajuan.php',

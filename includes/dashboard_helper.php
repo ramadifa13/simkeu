@@ -617,6 +617,8 @@ if (!function_exists('dashboardLoadStaffData')) {
             $finance['pencairan_hari_ini_persen'] = $totalPencairan > 0 ? round($finance['pencairan_hari_ini'] / $totalPencairan * 100, 1) : 0.0;
             $finance['piutang_pokok'] = (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(sisa_pokok),0) FROM pinjaman WHERE status IN ('aktif','macet') AND sisa_pokok>0");
             try {
+            $hasInactiveSchedule = (int)dashboardFetchScalar($db, "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='angsuran' AND COLUMN_NAME='nonaktif_jadwal'") > 0;
+            $activeScheduleFilter = $hasInactiveSchedule ? ' AND a.nonaktif_jadwal IS NULL' : '';
             $unpaidInterest = dashboardFetchRow($db, "SELECT
                 COALESCE(SUM(CASE WHEN COALESCE(jp.memerlukan_jaminan,0)=0 THEN GREATEST(0,a.bunga-COALESCE(bayar.bunga_dibayar,0)) ELSE 0 END),0) AS agt,
                 COALESCE(SUM(CASE WHEN COALESCE(jp.memerlukan_jaminan,0)=1 THEN GREATEST(0,a.bunga-COALESCE(bayar.bunga_dibayar,0)) ELSE 0 END),0) AS agtj
@@ -627,7 +629,7 @@ if (!function_exists('dashboardLoadStaffData')) {
                     FROM pembayaran_angsuran_alokasi pa
                     JOIN pembayaran_angsuran b ON b.id=pa.pembayaran_id AND b.status='diterima'
                     GROUP BY pa.angsuran_id) bayar ON bayar.angsuran_id=a.id
-                WHERE a.status<>'lunas' AND a.nonaktif_jadwal IS NULL
+                WHERE a.status<>'lunas'".$activeScheduleFilter."
                   AND p.status IN ('aktif','macet','reschedule')");
             $finance['sisa_bunga_agt'] = (float)($unpaidInterest['agt'] ?? 0);
             $finance['sisa_bunga_agtj'] = (float)($unpaidInterest['agtj'] ?? 0);
