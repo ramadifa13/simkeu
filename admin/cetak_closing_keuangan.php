@@ -100,6 +100,12 @@ if ($contoh) {
         }
         $data[$key] = round((float) $raw, 2);
     }
+    $data['nama_bendahara'] = trim((string)($_POST['nama_bendahara'] ?? ''));
+    $data['nama_pengurus'] = $namaPengurusDefault;
+    if ($data['nama_bendahara'] === '') {
+        http_response_code(400);
+        exit('Nama Bendahara wajib diisi untuk pratinjau PDF.');
+    }
     $awalPeriode=$bulan.'-01';$akhirPeriode=date('Y-m-t',strtotime($awalPeriode));
     $qSimpanan=$db->prepare("SELECT js.id,js.nama_jenis,COALESCE(SUM(CASE WHEN t.jenis_transaksi='setoran' THEN t.jumlah WHEN t.jenis_transaksi='penarikan' THEN -t.jumlah ELSE 0 END),0) AS nominal FROM jenis_simpanan js LEFT JOIN transaksi t ON t.jenis_simpanan_id=js.id AND t.tanggal_transaksi>=? AND t.tanggal_transaksi<? AND t.jenis_transaksi IN ('setoran','penarikan') AND COALESCE(t.keterangan,'') NOT LIKE '%DIBATALKAN%' WHERE js.kode_jenis NOT IN ('ANG','BONUS','SHU') GROUP BY js.id,js.nama_jenis ORDER BY js.nama_jenis");
     $qSimpanan->execute([$awalPeriode,date('Y-m-d',strtotime($akhirPeriode.' +1 day'))]);

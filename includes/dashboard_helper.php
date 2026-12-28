@@ -538,6 +538,7 @@ if (!function_exists('dashboardLoadStaffData')) {
         $totalPencairan = (float)dashboardFetchScalar($db, 'SELECT COALESCE(SUM(jumlah_pinjaman),0) FROM pinjaman');
         $totalMasuk = $totalSetoran + $totalAngsuranKas + $totalWaserdaKas;
         $saldoLedger = (float)dashboardFetchScalar($db, 'SELECT COALESCE(saldo_sesudah,0) FROM kas ORDER BY id DESC LIMIT 1');
+        $rincianKasCutoff = null;
         if ($role === 'admin') {
             // Saldo berjalan hanya bergerak dari arus Cut Off Harian yang diterima.
             // Setoran transfer dikeluarkan dari kas fisik karena uangnya tidak berada di laci.
@@ -545,9 +546,16 @@ if (!function_exists('dashboardLoadStaffData')) {
                 $approvedCash = dashboardFetchRow($db, "SELECT tanggal,saldo_fisik AS saldo FROM teller_cutoff_harian WHERE status='diterima' ORDER BY tanggal DESC,id DESC LIMIT 1");
                 $openingCash = dashboardFetchRow($db, 'SELECT tanggal_efektif AS tanggal,nominal AS saldo FROM kas_saldo_awal ORDER BY tanggal_efektif DESC,id DESC LIMIT 1');
                 if ($openingCash) {
-                    $arusCutoff = (float)dashboardFetchScalar($db, "SELECT COALESCE(SUM(total_masuk-transfer_non_tunai-total_keluar),0)
+                    $arusCutoff = dashboardFetchRow($db, "SELECT COUNT(*) AS jumlah_hari,MIN(tanggal) AS tanggal_pertama,MAX(tanggal) AS tanggal_terakhir,
+                        COALESCE(SUM(total_masuk),0) AS masuk,COALESCE(SUM(transfer_non_tunai),0) AS transfer,
+                        COALESCE(SUM(total_keluar),0) AS keluar
                         FROM teller_cutoff_harian WHERE status='diterima' AND tanggal>=?", [(string)$openingCash['tanggal']]);
-                    $saldoLedger = (float)$openingCash['saldo'] + $arusCutoff;
+                    $saldoRekonstruksi = (float)$openingCash['saldo'] + (float)$arusCutoff['masuk'] - (float)$arusCutoff['transfer'] - (float)$arusCutoff['keluar'];
+                    $saldoLedger = $approvedCash ? (float)$approvedCash['saldo'] : (float)$openingCash['saldo'];
+                    $rincianKasCutoff = ['tanggal_awal'=>(string)$openingCash['tanggal'], 'saldo_awal'=>(float)$openingCash['saldo']]
+                        + $arusCutoff;
+                    $rincianKasCutoff['saldo_rekonstruksi'] = $saldoRekonstruksi;
+                    $rincianKasCutoff['selisih_rekonsiliasi'] = $saldoLedger - $saldoRekonstruksi;
                 } elseif ($approvedCash) {
                     // Fallback instalasi yang belum menetapkan saldo awal.
                     $saldoLedger = (float)$approvedCash['saldo'];
@@ -562,6 +570,7 @@ if (!function_exists('dashboardLoadStaffData')) {
             'total_masuk' => $totalMasuk,
             'total_keluar' => $totalKeluar,
             'saldo' => $saldoLedger,
+            'rincian_cutoff' => $rincianKasCutoff,
             'total_setoran' => $totalSetoran,
             'total_angsuran' => $totalAngsuranKas,
             'total_waserda' => $totalWaserdaKas,

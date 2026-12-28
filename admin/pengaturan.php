@@ -158,7 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_logo_pdf'])) {
         $upload_dir = pastikanFolderUpload('logo') . DIRECTORY_SEPARATOR;
         $filename = 'logo_pdf_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $logo['ext'];
         $upload_path = $upload_dir . $filename;
-        if (!kompresDanSimpanGambar($logo['tmp'], $upload_path, $logo['ext'])) {
+        if (!simpanLogoPdfTransparan($logo['tmp'], $upload_path, $logo['ext'])) {
             throw new Exception('Logo khusus PDF gagal disimpan.');
         }
         $filename = basename($upload_path);
@@ -458,7 +458,7 @@ $logoPdfAda = !empty($koperasi['logo_pdf']) && is_file($logoPdfPath);
                                     <input type="hidden" name="upload_logo_pdf" value="1">
                                     <label class="form-label" for="kop_logo_pdf">Logo untuk laporan PDF</label>
                                     <input type="file" id="kop_logo_pdf" name="logo_pdf" class="form-control" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required>
-                                    <div class="form-text mb-3">Logo ini hanya digunakan pada PDF laporan, terpisah dari logo aplikasi.</div>
+                                    <div class="form-text mb-3">Gunakan PNG transparan dari file asli. PNG akan tetap disimpan sebagai PNG meskipun perlu dikecilkan; unggah ulang jika logo lama tersimpan sebagai JPG.</div>
                                     <button type="submit" class="btn btn-outline-primary w-100"><i class="ti ti-upload me-1" aria-hidden="true"></i>Simpan logo PDF</button>
                                 </form>
                             </div>

@@ -63,6 +63,17 @@ $piutangDetail = [
     ['label' => 'Sisa bunga AGTJ', 'value' => formatRupiah($sisaBungaAGTJ), 'note' => number_format($sisaBungaTotal > 0 ? $sisaBungaAGTJ / $sisaBungaTotal * 100 : 0, 1, ',', '.') . '%'],
     ['label' => 'Total sisa bunga', 'value' => formatRupiah($sisaBungaTotal)],
 ];
+$kasCutoff = $d['stat_kas']['rincian_cutoff'] ?? null;
+$kasDetail = $kasCutoff ? [
+    ['label' => 'Saldo awal per ' . $kasCutoff['tanggal_awal'], 'value' => formatRupiah((float)$kasCutoff['saldo_awal'])],
+    ['label' => 'Total masuk dari Cut Off disetujui', 'value' => formatRupiah((float)$kasCutoff['masuk']), 'note' => (int)$kasCutoff['jumlah_hari'] . ' hari Cut Off'],
+    ['label' => 'Transfer non tunai', 'value' => '- ' . formatRupiah((float)$kasCutoff['transfer']), 'note' => 'Masuk rekening, bukan kas laci'],
+    ['label' => 'Total keluar', 'value' => '- ' . formatRupiah((float)$kasCutoff['keluar'])],
+    ['label' => 'Saldo kas fisik', 'value' => formatRupiah((float)$d['stat_kas']['saldo'])],
+] : [];
+if ($kasCutoff && abs((float)($kasCutoff['selisih_rekonsiliasi'] ?? 0)) > 0.01) {
+    $kasDetail[] = ['label' => 'Selisih dengan akumulasi Cut Off', 'value' => formatRupiah((float)$kasCutoff['selisih_rekonsiliasi']), 'note' => 'Periksa riwayat Cut Off Harian'];
+}
 
 $primaryKpis = $isAdmin
     ? [
@@ -71,7 +82,7 @@ $primaryKpis = $isAdmin
         ['label' => 'Setoran hari ini', 'value' => formatRupiah($d['setoran_hari_ini']['total_setoran']), 'countup' => (float)$d['setoran_hari_ini']['total_setoran'], 'countup_prefix' => 'Rp ', 'hint' => $setoranHariIniHint, 'icon' => 'ti ti-cash-banknote', 'tone' => 'success'],
         ['label' => 'Total Pencairan', 'value' => formatRupiah($d['pinjaman_stats']['total_nominal']), 'countup' => (float)$d['pinjaman_stats']['total_nominal'], 'countup_prefix' => 'Rp ', 'hint' => 'Pokok pinjaman dicairkan', 'icon' => 'ti ti-cash', 'tone' => 'danger', 'detail' => ['title' => 'Rincian Pencairan', 'items' => $pencairanDetail]],
         ['label' => 'Sisa tagihan', 'value' => formatRupiah($d['pinjaman_stats']['total_sisa']), 'countup' => (float)$d['pinjaman_stats']['total_sisa'], 'countup_prefix' => 'Rp ', 'hint' => 'Pokok + bunga', 'icon' => 'ti ti-hourglass', 'tone' => 'warning'],
-        ['label' => 'Saldo Kas', 'value' => formatRupiah($d['stat_kas']['saldo']), 'countup' => (float)$d['stat_kas']['saldo'], 'countup_prefix' => 'Rp ', 'hint' => $isAdmin ? 'Snapshot Cut Off disetujui' : 'Tersedia', 'icon' => 'ti ti-wallet', 'tone' => 'info'],
+        ['label' => 'Saldo Kas', 'value' => formatRupiah($d['stat_kas']['saldo']), 'countup' => (float)$d['stat_kas']['saldo'], 'countup_prefix' => 'Rp ', 'hint' => $isAdmin ? 'Snapshot Cut Off disetujui' : 'Tersedia', 'icon' => 'ti ti-wallet', 'tone' => 'info', 'detail' => $kasDetail ? ['title' => 'Rincian Saldo Kas Cut Off', 'items' => $kasDetail] : null],
         ['label' => 'Piutang', 'value' => formatRupiah((float)($finance['piutang_pokok'] ?? 0)), 'countup' => (float)($finance['piutang_pokok'] ?? 0), 'countup_prefix' => 'Rp ', 'hint' => 'Sisa pokok pinjaman', 'detail' => ['title' => 'Rincian Piutang & Sisa Bunga', 'items' => $piutangDetail]],
         ['label' => 'Saldo Awal', 'value' => formatRupiah((float)($finance['saldo_awal'] ?? 7000000)), 'countup' => (float)($finance['saldo_awal'] ?? 7000000), 'countup_prefix' => 'Rp ', 'hint' => 'Patokan modal kas', 'icon' => 'ti ti-coin', 'tone' => 'primary'],
         ['label' => 'Total Bunga', 'value' => formatRupiah((float)($finance['total_bunga'] ?? 0)), 'countup' => (float)($finance['total_bunga'] ?? 0), 'countup_prefix' => 'Rp ', 'hint' => 'Bunga angsuran lunas', 'icon' => 'ti ti-percentage', 'tone' => 'success', 'detail' => ['title' => 'Rincian Total Bunga', 'items' => $bungaDetail]],

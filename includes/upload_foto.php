@@ -318,6 +318,53 @@ if (!function_exists('kompresDanSimpanGambar')) {
     }
 }
 
+if (!function_exists('simpanLogoPdfTransparan')) {
+    /** Simpan logo PDF tanpa mengubah PNG/WebP transparan menjadi JPEG. */
+    function simpanLogoPdfTransparan($sourcePath, &$destPath, $ext) {
+        $ext = strtolower((string)$ext);
+        if (!in_array($ext, ['png', 'webp'], true)) {
+            return kompresDanSimpanGambar($sourcePath, $destPath, $ext);
+        }
+        if ($ext === 'png' && is_file($sourcePath) && filesize($sourcePath) <= FOTO_HASIL_MAKS_BYTE) {
+            return @move_uploaded_file($sourcePath, $destPath) || @copy($sourcePath, $destPath);
+        }
+        if (!extension_loaded('gd') || !function_exists('imagecreatefromstring')) {
+            return false;
+        }
+        $raw = @file_get_contents($sourcePath);
+        $src = $raw === false ? false : @imagecreatefromstring($raw);
+        if (!$src) return false;
+        $origW = imagesx($src);
+        $origH = imagesy($src);
+        $scale = min(1, 1280 / max($origW, $origH));
+        $target = preg_replace('/\.(png|webp)$/i', '.png', $destPath);
+        if (!$target) $target = $destPath . '.png';
+        for ($attempt = 0; $attempt < 14; $attempt++) {
+            $width = max(1, (int)round($origW * $scale));
+            $height = max(1, (int)round($origH * $scale));
+            $image = imagecreatetruecolor($width, $height);
+            imagealphablending($image, false);
+            imagesavealpha($image, true);
+            $transparent = imagecolorallocatealpha($image, 0, 0, 0, 127);
+            imagefill($image, 0, 0, $transparent);
+            imagecopyresampled($image, $src, 0, 0, 0, 0, $width, $height, $origW, $origH);
+            $saved = @imagepng($image, $target, 9);
+            imagedestroy($image);
+            clearstatcache(true, $target);
+            if ($saved && is_file($target) && filesize($target) <= FOTO_HASIL_MAKS_BYTE) {
+                imagedestroy($src);
+                $destPath = $target;
+                return true;
+            }
+            if (is_file($target)) @unlink($target);
+            $scale *= 0.8;
+            if ($width < 96 || $height < 32) break;
+        }
+        imagedestroy($src);
+        return false;
+    }
+}
+
 if (!function_exists('simpanFotoUpload')) {
     /** Pindahkan file tervalidasi ke uploads/$subfolder/ dengan kompresi otomatis dan kembalikan path relatif terhadap uploads/. */
     function simpanFotoUpload($info, $subfolder) {
