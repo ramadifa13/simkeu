@@ -63,20 +63,17 @@ if($format==='excel'){
 if($format==='pdf'){
     require_once __DIR__.'/../tcpdf/tcpdf.php';
     require_once __DIR__.'/statement_pdf_helper.php';
-    $pdf=new TCPDF('L','mm','A4',true,'UTF-8',false);
-    $pdf->setPrintHeader(false);$pdf->setPrintFooter(false);
-    $pdf->SetMargins(12,12,12);$pdf->SetAutoPageBreak(true,14);
+    $pdf=new SimkeuStatementPDF('L','mm','A4',true,'UTF-8',false);
+    $pdf->compactBrand=true;
+    $pdf->organizationName=(string)($coop['nama']??APP_NAME);
+    $pdf->documentTitle='LAPORAN KESELURUHAN / PERIODE';
+    $pdf->documentSubtitle='PERIOD TRANSACTION STATEMENT';
+    $pdf->watermarkPath=statementLogoPath($coop);
+    $pdf->statementStart=$from;$pdf->statementEnd=$to;$pdf->createdAt=date('d/m/Y H:i');
+    $pdf->SetMargins(10,49,10);$pdf->SetHeaderMargin(0);$pdf->SetFooterMargin(20);
+    $pdf->SetAutoPageBreak(true,24);
     $pdf->SetTitle($title);$pdf->AddPage();
-    $logo=statementLogoForTcpdf(statementLogoPath($coop));
-    if($logo && is_file($logo)){
-        try{$pdf->Image($logo,12,12,16,16);}catch(Throwable $ignore){}
-    }
-    $pdf->SetTextColor(8,66,41);$pdf->SetFont('dejavusans','B',12);$pdf->SetXY(32,12);
-    $pdf->Cell(0,7,(string)($coop['nama']??APP_NAME),0,1);
-    $pdf->SetTextColor(40,40,40);$pdf->SetFont('dejavusans','',9);$pdf->SetX(32);
-    $pdf->Cell(0,6,'LAPORAN KESELURUHAN / PERIODE',0,1);
-    $pdf->SetDrawColor(8,66,41);$pdf->SetLineWidth(.7);$pdf->Line(12,32,$pdf->getPageWidth()-12,32);
-    $pdf->SetY(36);$pdf->SetFont('dejavusans','',8);
+    $pdf->SetFont('dejavusans','',8);
     $pdf->Cell(0,6,'Periode: '.$from.' s.d. '.$to,0,1);
     $summary='<table cellpadding="6" border="1"><tr style="background-color:#e1efe7;font-weight:bold"><td width="34%">Pinjaman cair: '.$e($rp($loanTotal)).' ('.count($loans).' pinjaman)</td><td width="33%">Angsuran masuk: '.$e($rp($angsuran)).'</td><td width="33%">Simpanan masuk: '.$e($rp($simpanan)).'</td></tr></table>';
     $pdf->writeHTML($summary.'<br>',true,false,true,false,'');

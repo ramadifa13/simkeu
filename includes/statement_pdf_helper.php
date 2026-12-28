@@ -91,6 +91,7 @@ class SimkeuStatementPDF extends TCPDF
     public string $organizationName = '';
     public string $documentTitle = 'LAPORAN TRANSAKSI';
     public string $documentSubtitle = 'STATEMENT OF FINANCIAL TRANSACTION';
+    public bool $compactBrand = false;
 
     public function Header(): void
     {
@@ -104,10 +105,20 @@ class SimkeuStatementPDF extends TCPDF
                 $this->Image($this->watermarkPath,$x,$y,$logoW,$logoH,'','','',false,300); $this->StopTransform();
             }
             $this->setPageMark(); $this->setAlpha(1);
-            [$brandW,$brandH]=statementLogoDimensions($this->watermarkPath,88,26);
-            $this->Image($this->watermarkPath,10,10+(26-$brandH)/2,$brandW,$brandH,'','','',false,300);
+            [$brandW,$brandH]=statementLogoDimensions($this->watermarkPath,$this->compactBrand ? 18 : 88,$this->compactBrand ? 18 : 26);
+            $this->Image($this->watermarkPath,10,10+(($this->compactBrand ? 18 : 26)-$brandH)/2,$brandW,$brandH,'','','',false,300);
         }
         $pageW=$this->getPageWidth();
+        if ($this->compactBrand) {
+            $this->SetTextColor(8,66,41); $this->SetXY(32,11); $this->SetFont('helvetica','B',13);
+            $this->Cell($pageW-42,8,$this->organizationName,0,1,'L');
+            $this->SetTextColor(0,0,0); $this->SetXY(32,20); $this->SetFont('helvetica','B',11);
+            $this->Cell($pageW-42,6,$this->documentTitle,0,1,'L');
+            $this->SetXY(32,27); $this->SetFont('helvetica','I',8);
+            $this->Cell($pageW-42,5,$this->documentSubtitle,0,1,'L');
+            $this->SetDrawColor(8,66,41); $this->SetLineWidth(.9); $this->Line(10,43,$pageW-10,43);
+            return;
+        }
         $this->SetTextColor(0,0,0); $this->SetXY(105,11); $this->SetFont('helvetica','B',15);
         $this->Cell($pageW-115,8,$this->documentTitle,0,1,'R');
         $this->SetXY(105,20); $this->SetFont('helvetica','I',9);
