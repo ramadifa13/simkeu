@@ -259,7 +259,7 @@ CREATE TABLE IF NOT EXISTS email_pengingat_log (
  tanggal_jadwal DATE NOT NULL,
  hari_sebelum TINYINT UNSIGNED NOT NULL,
  alamat_email VARCHAR(190) NOT NULL,
- status ENUM('terkirim','gagal') NOT NULL,
+ status ENUM('mengirim','terkirim','gagal','perlu_cek') NOT NULL,
  error_message VARCHAR(500) NULL,
  percobaan INT UNSIGNED NOT NULL DEFAULT 1,
  sent_at DATETIME NULL,
@@ -267,6 +267,9 @@ CREATE TABLE IF NOT EXISTS email_pengingat_log (
  UNIQUE KEY uniq_email_pengingat_jadwal (angsuran_id,tanggal_jadwal,hari_sebelum),
  KEY idx_email_pengingat_status (status, tanggal_jadwal)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+SET @email_status_type=(SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='email_pengingat_log' AND COLUMN_NAME='status');
+SET @sql_email_status=IF(@email_status_type LIKE '%''perlu_cek''%','SELECT 1','ALTER TABLE email_pengingat_log MODIFY COLUMN status ENUM(''mengirim'',''terkirim'',''gagal'',''perlu_cek'') NOT NULL');
+PREPARE stmt_email_status FROM @sql_email_status; EXECUTE stmt_email_status; DEALLOCATE PREPARE stmt_email_status;
 INSERT IGNORE INTO layanan_pengaturan (id,wa_denda,wa_lunas) VALUES
  (1,'Yth {nama}, Anda telat {hari} hari, denda Rp {denda}. Mohon segera dibayar.',
  'Yth {nama}, Selamat pinjaman {norek} LUNAS. Silakan hubungi kantor untuk pengambilan jaminan.');

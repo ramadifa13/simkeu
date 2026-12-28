@@ -77,16 +77,16 @@ Foto nasabah juga menjadi foto profil anggota dan foto di sidebar anggota.
 - Rumus bunga & angsuran ada di satu tempat: `includes/pinjaman_helper.php` (PHP) dan `assets/js/pinjaman.js` (preview form).
 - Pinjaman sebelum migrasi tetap memakai skema bunga lama (`skema_bunga = 'tahunan'`); pinjaman baru memakai bunga flat per tenor.
 - Dokumen anggota (KTP, KK, KTP suami/istri) **wajib** dan disimpan di `uploads/anggota/{id_anggota}/`. Daftar dokumen wajib diatur di `DOKUMEN_ANGGOTA_WAJIB` (`includes/dokumen_anggota.php`).
-# Pengingat WhatsApp H-1 jatuh tempo
+# Pengingat email H-7 dan H-1 jatuh tempo
 
-Proses otomatis tersedia di `cron/wa_jatuh_tempo.php` dan memakai WhatsApp Cloud API. Buat template WhatsApp bernama `pengingat_angsuran_h1` dengan lima parameter body berurutan: nama, angsuran ke, tanggal jatuh tempo, nominal, dan kode pinjaman.
+Proses otomatis tersedia di `cron/email_jatuh_tempo.php`. `cron/wa_jatuh_tempo.php` adalah jalur kompatibilitas yang menjalankan proses email yang sama. Jalankan `database/migrations/MIGRASI_UNIVERSAL.sql` untuk menyiapkan tabel log sebelum mengaktifkan cron. Salin `.env.example` menjadi `.env`, lalu isi konfigurasi database dan SMTP. Untuk Gmail, gunakan alamat Gmail yang sama pada `SMTP_USER` dan `MAIL_FROM_ADDRESS`, serta Sandi Aplikasi 16 karakter pada `SMTP_PASS`. File `.env` dikecualikan dari Git.
 
-Salin `.env.example` menjadi `.env`, kemudian isi kredensial database dan WhatsApp. File `.env` dibaca otomatis oleh aplikasi serta sudah dikecualikan dari Git agar token tidak ikut terunggah.
+Uji koneksi dan autentikasi tanpa database atau pengiriman email dengan `php cron/test_email_smtp.php --check`. Untuk mengirim satu pesan uji, jalankan `php cron/test_email_smtp.php --send-to=alamat@contoh.com`. Uji alur pengingat untuk satu anggota dengan `php cron/email_jatuh_tempo.php --test-member=ID` (memerlukan database dan mengirim email ke alamat anggota tersebut).
 
-Atur environment hosting: `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`, dan `WA_GRAPH_VERSION` sesuai versi aktif pada akun Meta, serta opsional `WA_TEMPLATE_NAME` dan `WA_TEMPLATE_LANG` (default `id`). Jalankan Cron Job sekali sehari, misalnya pukul 08:00 WIB:
+Jalankan Cron Job sekali sehari, misalnya pukul 08:00 WIB:
 
 ```sh
-0 8 * * * /usr/local/bin/php /home/USER/public_html/cron/wa_jatuh_tempo.php
+0 8 * * * /usr/local/bin/php /home/USER/public_html/cron/email_jatuh_tempo.php
 ```
 
-Jika hosting hanya menyediakan URL cron, atur `CRON_SECRET` lalu panggil `/cron/wa_jatuh_tempo.php?token=SECRET`. Log pada `wa_pengingat_log` mencegah pesan H-1 yang sama terkirim dua kali dan menyimpan kegagalan untuk dicoba kembali.
+Jika hosting hanya menyediakan URL cron, atur `CRON_SECRET` lalu panggil `/cron/email_jatuh_tempo.php?token=SECRET`. Log pada `email_pengingat_log` mencatat status per angsuran dan jadwal. Status `gagal` akan dicoba lagi pada jadwal yang sama. Status `mengirim` atau `perlu_cek` menahan pengiriman ulang karena hasil SMTP belum pasti; periksa server email dan log sebelum mengubah statusnya. Output cron menampilkan jumlah `perlu_pemeriksaan`.

@@ -17,20 +17,15 @@ require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/email_smtp.php';
 
 $db = (new Database())->getConnection();
-$db->exec("CREATE TABLE IF NOT EXISTS email_pengingat_log (
- id BIGINT AUTO_INCREMENT PRIMARY KEY,
- angsuran_id INT NOT NULL,
- tanggal_jadwal DATE NOT NULL,
- hari_sebelum TINYINT UNSIGNED NOT NULL,
- alamat_email VARCHAR(190) NOT NULL,
- status ENUM('terkirim','gagal') NOT NULL,
- error_message VARCHAR(500) NULL,
- percobaan INT UNSIGNED NOT NULL DEFAULT 1,
- sent_at DATETIME NULL,
- updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
- UNIQUE KEY uniq_email_pengingat_jadwal (angsuran_id,tanggal_jadwal,hari_sebelum),
- KEY idx_email_pengingat_status (status,tanggal_jadwal)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+$db->exec("SET time_zone = '+07:00'");
+$logTable = $db->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='email_pengingat_log' LIMIT 1")->fetchColumn();
+if ($logTable === false) {
+    throw new RuntimeException('Tabel email_pengingat_log belum ada. Jalankan MIGRASI_UNIVERSAL.sql sebelum cron email.');
+}
+$logStatusType = (string)$db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='email_pengingat_log' AND COLUMN_NAME='status'")->fetchColumn();
+if (!str_contains($logStatusType, "'mengirim'") || !str_contains($logStatusType, "'perlu_cek'")) {
+    throw new RuntimeException('Status log email belum diperbarui. Jalankan MIGRASI_UNIVERSAL.sql sebelum cron email.');
+}
 
 $profil = $db->query('SELECT * FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: [];
 $namaKoperasi = trim((string)($profil['nama'] ?? '')) ?: 'Koperasi';
@@ -105,6 +100,14 @@ if (PHP_SAPI === 'cli' && $testMemberId > 0) {
     }
 }
 
+$lockName = 'simkeu_mail_' . substr(hash('sha256', (string)$db->query('SELECT DATABASE()')->fetchColumn()), 0, 32);
+$lockQuery = $db->prepare('SELECT GET_LOCK(?, 0)');
+$lockQuery->execute([$lockName]);
+if ((int)$lockQuery->fetchColumn() !== 1) {
+    echo json_encode(['ok'=>true, 'status'=>'sedang_berjalan', 'terkirim'=>0], JSON_UNESCAPED_UNICODE) . PHP_EOL;
+    exit(0);
+}
+
 $sql = "SELECT a.id,a.angsuran_ke,a.tanggal_jatuh_tempo,
         GREATEST(COALESCE(a.jumlah_angsuran,0)-COALESCE(a.jumlah_terbayar,0),0) AS nominal_sisa,
         DATEDIFF(a.tanggal_jatuh_tempo,CURDATE()) AS hari_sebelum,
@@ -114,18 +117,20 @@ $sql = "SELECT a.id,a.angsuran_ke,a.tanggal_jatuh_tempo,
     JOIN anggota ag ON ag.id=p.anggota_id
     LEFT JOIN email_pengingat_log l
       ON l.angsuran_id=a.id AND l.tanggal_jadwal=a.tanggal_jatuh_tempo
-     AND l.hari_sebelum=DATEDIFF(a.tanggal_jatuh_tempo,CURDATE()) AND l.status='terkirim'
+     AND l.hari_sebelum=DATEDIFF(a.tanggal_jatuh_tempo,CURDATE()) AND l.status<>'gagal'
     WHERE p.status='aktif' AND a.status<>'lunas'
       AND COALESCE(a.jumlah_terbayar,0)<COALESCE(a.jumlah_angsuran,0)
       AND DATEDIFF(a.tanggal_jatuh_tempo,CURDATE()) IN (7,1)
       AND l.id IS NULL
     ORDER BY a.tanggal_jatuh_tempo,a.id";
 $rows = $db->query($sql)->fetchAll(PDO::FETCH_ASSOC);
-$save = $db->prepare("INSERT INTO email_pengingat_log
+$reserve = $db->prepare("INSERT INTO email_pengingat_log
     (angsuran_id,tanggal_jadwal,hari_sebelum,alamat_email,status,error_message,percobaan,sent_at)
-    VALUES (?,?,?,?,?,?,1,?)
-    ON DUPLICATE KEY UPDATE alamat_email=VALUES(alamat_email),status=VALUES(status),
-      error_message=VALUES(error_message),percobaan=percobaan+1,sent_at=VALUES(sent_at)");
+    VALUES (?,?,?,?,'mengirim',NULL,1,NULL)
+    ON DUPLICATE KEY UPDATE alamat_email=VALUES(alamat_email),status='mengirim',
+      error_message=NULL,percobaan=percobaan+1,sent_at=NULL");
+$save = $db->prepare("UPDATE email_pengingat_log SET status=?,error_message=?,sent_at=?
+    WHERE angsuran_id=? AND tanggal_jadwal=? AND hari_sebelum=? AND status='mengirim'");
 $sent = 0;
 $failed = 0;
 $skipped = 0;
@@ -148,30 +153,39 @@ foreach ($rows as $row) {
         . "Pinjaman: {$row['kode_pinjaman']}\nAngsuran ke: {$row['angsuran_ke']}\nNominal tersisa: {$jumlah}\n\n"
         . "Silakan melakukan pembayaran sebelum tanggal jatuh tempo. Jika pembayaran sudah dilakukan, abaikan pesan ini.\n\n"
         . "Salam,\n{$namaKoperasi}";
+    // Catat niat kirim terlebih dahulu. Jika proses mati setelah SMTP menerima
+    // pesan, status 'mengirim' menahan pengiriman ulang hingga diperiksa manual.
+    $reserve->execute([(int)$row['id'], $row['tanggal_jatuh_tempo'], $hari, $email]);
     try {
         simkeuKirimEmailSmtp($email, $subject, $body, $namaKoperasi,
             $buatHtml($row, $tanggal, $jumlah, false), $logoPath);
-        $save->execute([(int)$row['id'], $row['tanggal_jatuh_tempo'], $hari, $email, 'terkirim', null, date('Y-m-d H:i:s')]);
-        $sent++;
     } catch (Throwable $e) {
         $message = substr($e->getMessage(), 0, 500);
-        $save->execute([(int)$row['id'], $row['tanggal_jatuh_tempo'], $hari, $email, 'gagal', $message, null]);
+        $status = $e instanceof SimkeuSmtpDeliveryUnknown ? 'perlu_cek' : 'gagal';
+        $save->execute([$status, $message, null, (int)$row['id'], $row['tanggal_jatuh_tempo'], $hari]);
         $failed++;
         $errors[] = $row['kode_pinjaman'] . ': ' . $message;
+        continue;
     }
+    $save->execute(['terkirim', null, date('Y-m-d H:i:s'), (int)$row['id'], $row['tanggal_jatuh_tempo'], $hari]);
+    $sent++;
 }
 
+$perluPemeriksaan = (int)$db->query("SELECT COUNT(*) FROM email_pengingat_log WHERE status IN ('mengirim','perlu_cek')")->fetchColumn();
 $result = [
-    'ok' => $failed === 0,
+    'ok' => $failed === 0 && $perluPemeriksaan === 0,
     'tanggal' => date('Y-m-d'),
     'jadwal_pengingat' => ['H-7','H-1'],
     'ditemukan' => count($rows),
     'terkirim' => $sent,
     'gagal' => $failed,
     'dilewati' => $skipped,
+    'perlu_pemeriksaan' => $perluPemeriksaan,
     'errors' => $errors,
 ];
+$releaseLock = $db->prepare('SELECT RELEASE_LOCK(?)');
+$releaseLock->execute([$lockName]);
 echo PHP_SAPI === 'cli'
     ? json_encode($result, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . PHP_EOL
     : json_encode($result, JSON_UNESCAPED_UNICODE);
-exit($failed > 0 ? 1 : 0);
+exit($failed > 0 || $perluPemeriksaan > 0 ? 1 : 0);
