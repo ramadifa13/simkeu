@@ -153,6 +153,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_logo'])) {
     exit();
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_logo_favicon'])) {
+    $uploadPath = null;
+    try {
+        layananValidasiToken();
+        $favicon = validasiFotoUpload('logo_favicon', 'Logo tab browser', null, true);
+        if ($favicon['ext'] !== 'png' || filesize($favicon['tmp']) > 1024 * 1024) {
+            throw new Exception('Logo tab browser harus PNG maksimal 1 MB.');
+        }
+        $image = @getimagesize($favicon['tmp']);
+        if (!is_array($image) || ($image['mime'] ?? '') !== 'image/png') {
+            throw new Exception('File PNG logo tab browser tidak valid.');
+        }
+        if (!statementPngAllowsTransparency($favicon['tmp'])) {
+            throw new Exception('Logo tab browser harus berupa PNG transparan dari file asli.');
+        }
+        $uploadDir = pastikanFolderUpload('logo') . DIRECTORY_SEPARATOR;
+        $filename = 'favicon_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.png';
+        $uploadPath = $uploadDir . $filename;
+        if (!move_uploaded_file($favicon['tmp'], $uploadPath)) {
+            throw new Exception('Logo tab browser gagal disimpan.');
+        }
+        $profilSebelum = $db->query('SELECT nama,alamat,telepon,email,rekening_bank,logo_favicon FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: [];
+        $db->prepare('INSERT INTO koperasi (id,nama,alamat,telepon,email,rekening_bank,logo_favicon) VALUES (1,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE logo_favicon=VALUES(logo_favicon)')
+            ->execute([$profilSebelum['nama'] ?? APP_NAME, $profilSebelum['alamat'] ?? '', $profilSebelum['telepon'] ?? '', $profilSebelum['email'] ?? '', $profilSebelum['rekening_bank'] ?? '', $filename]);
+        $old = basename((string)($profilSebelum['logo_favicon'] ?? ''));
+        if ($old !== '' && str_starts_with($old, 'favicon_') && $old !== $filename && is_file($uploadDir . $old)) {
+            @unlink($uploadDir . $old);
+        }
+        $_SESSION['success'] = 'Logo tab browser berhasil diperbarui.';
+    } catch (Throwable $e) {
+        if ($uploadPath !== null && is_file($uploadPath)) @unlink($uploadPath);
+        $_SESSION['error'] = 'Gagal mengunggah logo tab browser: ' . $e->getMessage();
+    }
+    header('Location: pengaturan.php'); exit();
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_logo_pdf'])) {
     try {
         layananValidasiToken();
@@ -241,7 +277,8 @@ if (!$koperasi) {
         'email' => '',
         'rekening_bank' => '',
         'logo' => null,
-        'logo_pdf' => null
+        'logo_pdf' => null,
+        'logo_favicon' => null
     ];
 }
 
@@ -269,6 +306,8 @@ $logoPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPAR
 $logoAda = !empty($koperasi['logo']) && is_file($logoPath);
 $logoPdfPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logo' . DIRECTORY_SEPARATOR . basename((string)($koperasi['logo_pdf'] ?? ''));
 $logoPdfAda = !empty($koperasi['logo_pdf']) && is_file($logoPdfPath);
+$logoFaviconPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logo' . DIRECTORY_SEPARATOR . basename((string)($koperasi['logo_favicon'] ?? ''));
+$logoFaviconAda = !empty($koperasi['logo_favicon']) && is_file($logoFaviconPath);
 $logoPdfTransparan = $logoPdfAda && statementPngHasAlpha($logoPdfPath);
 $logoAplikasiTransparan = $logoAda && statementPngHasAlpha($logoPath);
 ?>
@@ -448,6 +487,22 @@ $logoAplikasiTransparan = $logoAda && statementPngHasAlpha($logoPath);
                                     <button type="submit" class="btn btn-primary w-100">
                                         <i class="ti ti-upload me-1" aria-hidden="true"></i>Upload logo
                                     </button>
+                                </form>
+                                <hr>
+                                <div class="ui-set-logo-preview">
+                                    <?php if ($logoFaviconAda): ?>
+                                    <img src="<?= htmlspecialchars(urlLogoKoperasi($koperasi['logo_favicon'], '../'), ENT_QUOTES, 'UTF-8') ?>" alt="Logo tab browser" style="width:64px;height:64px;object-fit:contain">
+                                    <small>Logo tab browser saat ini</small>
+                                    <?php else: ?>
+                                    <div class="ui-set-logo-empty"><i class="ti ti-browser" aria-hidden="true"></i><span>Belum ada logo tab browser</span></div>
+                                    <?php endif; ?>
+                                </div>
+                                <form method="POST" enctype="multipart/form-data" action="pengaturan.php" class="mt-3"><?php echo layananToken(); ?>
+                                    <input type="hidden" name="upload_logo_favicon" value="1">
+                                    <label class="form-label" for="kop_logo_favicon">Logo untuk tab browser</label>
+                                    <input type="file" id="kop_logo_favicon" name="logo_favicon" class="form-control" accept="image/png,.png" required>
+                                    <div class="form-text mb-3">Gunakan PNG transparan persegi dari file asli, idealnya 128 × 128 piksel, maksimal 1 MB. File disimpan utuh tanpa konversi; logo ini terpisah dari logo aplikasi dan laporan PDF.</div>
+                                    <button type="submit" class="btn btn-outline-primary w-100"><i class="ti ti-upload me-1" aria-hidden="true"></i>Simpan logo tab browser</button>
                                 </form>
                                 <hr>
                                 <div class="ui-set-logo-preview">

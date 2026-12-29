@@ -19,9 +19,8 @@ $uiFaviconMime = '';
 try {
     if (isset($db) && $db instanceof PDO) {
         require_once __DIR__ . '/../brand.php';
-        $uiBrand = $db->query('SELECT logo_pdf, logo FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: [];
-        // Tab browser mengikuti logo PDF di profil, dengan fallback ke logo aplikasi.
-        $uiFaviconName = trim((string)($uiBrand['logo_pdf'] ?? '')) ?: (string)($uiBrand['logo'] ?? '');
+        $uiBrand = $db->query('SELECT logo_favicon FROM koperasi WHERE id=1')->fetch(PDO::FETCH_ASSOC) ?: [];
+        $uiFaviconName = trim((string)($uiBrand['logo_favicon'] ?? ''));
         $uiFaviconPath = pathLogoKoperasi($uiFaviconName);
         if ($uiFaviconPath !== '') {
             $uiFaviconUrl = urlLogoKoperasi($uiFaviconName, $uiAssetPrefix);

@@ -111,6 +111,26 @@ function statementPngHasAlpha(string $path): bool
         && in_array(ord($header[25]), [4, 6], true);
 }
 
+/** PNG yang menyimpan kanal alpha atau chunk tRNS; file asal tetap dipakai tanpa konversi. */
+function statementPngAllowsTransparency(string $path): bool
+{
+    $png = @file_get_contents($path);
+    if ($png === false || substr($png, 0, 8) !== "\x89PNG\r\n\x1a\n") return false;
+    $length = strlen($png);
+    $offset = 8;
+    $colorType = null;
+    while ($offset + 12 <= $length) {
+        $chunkLength = unpack('N', substr($png, $offset, 4))[1];
+        if ($chunkLength > $length - $offset - 12) return false;
+        $type = substr($png, $offset + 4, 4);
+        if ($type === 'IHDR' && $chunkLength >= 10) $colorType = ord($png[$offset + 17]);
+        if ($type === 'tRNS') return true;
+        if ($type === 'IDAT') break;
+        $offset += 12 + $chunkLength;
+    }
+    return in_array($colorType, [4, 6], true);
+}
+
 class SimkeuStatementPDF extends TCPDF
 {
     public string $watermarkPath = '';

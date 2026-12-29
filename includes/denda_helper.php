@@ -121,6 +121,17 @@ if (!function_exists('hitungDendaAngsuran')) {
     }
 }
 
+if (!function_exists('tarifDendaEfektif')) {
+    /** Tarif yang menjelaskan total denda manual AGTJ pada jumlah minggu yang ditagih. */
+    function tarifDendaEfektif(array $angsuran, array $perhitungan): float {
+        if (!empty($angsuran['denda_manual']) && !empty($perhitungan['memerlukan_jaminan'])) {
+            $minggu = max(1, (int)($perhitungan['minggu_dihitung'] ?? 0));
+            return round(max(0, (float)($angsuran['denda'] ?? 0)) / $minggu, 2);
+        }
+        return (float)$perhitungan['per_hari'];
+    }
+}
+
 if (!function_exists('perbaruiDendaOtomatis')) {
     /**
      * Hitung ulang denda semua cicilan yang terlambat (kecuali yang diinput manual) dan tandai 'telat'.

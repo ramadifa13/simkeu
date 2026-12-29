@@ -50,7 +50,7 @@ function prosesLayanan($db, $aksi, $id, &$files) {
         $metode=$_POST['metode'] ?? ''; if (!in_array($metode,['cash','transfer'],true)) throw new Exception('Metode tidak valid.');
         $path=null;
         $tid=layananCatatKas($db,$p,$jumlah,'Pembayaran denda angsuran ke-'.$a['angsuran_ke'].' - '.$p['kode_pinjaman']);
-        $db->prepare('INSERT INTO layanan_bayar_denda (angsuran_id,pinjaman_id,user_id,jumlah,metode,bukti,transaksi_id,hari_telat,tarif,denda_awal,denda_akhir) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute([$a['id'],$id,$uid,$jumlah,$metode,$path,$tid,$d['hari_telat'],$d['per_hari'],$d['denda'],$denda]);
+        $db->prepare('INSERT INTO layanan_bayar_denda (angsuran_id,pinjaman_id,user_id,jumlah,metode,bukti,transaksi_id,hari_telat,tarif,denda_awal,denda_akhir) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute([$a['id'],$id,$uid,$jumlah,$metode,$path,$tid,$d['hari_telat'],tarifDendaEfektif($a,$d),$d['denda'],$denda]);
         $nasabah=$db->prepare('SELECT nama_lengkap FROM anggota WHERE id=?');$nasabah->execute([$p['anggota_id']]);
         $catatan='Input pembayaran denda Rp '.$jumlah.' untuk '.$nasabah->fetchColumn().'; angsuran '.$a['id'].'; '.$metode;
     } elseif ($aksi === 'diskon_denda') {

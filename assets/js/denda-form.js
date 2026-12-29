@@ -9,7 +9,7 @@ document.querySelectorAll('.denda-auto-fields').forEach(function (fields) {
         fields.querySelectorAll('[data-denda-field]').forEach(function (input) {
             const key = input.dataset.dendaField;
             if (key === 'tarif') {
-                input.value = Number(row.tarif).toLocaleString('id-ID') + ' / ' + row.satuan + (row.satuan === 'minggu' ? ' (' + (Number(row.minggu) || 0) + ' minggu)' : '');
+                input.value = Number(row.tarif).toLocaleString('id-ID') + ' / ' + row.satuan + (row.manual ? ' (manual)' : '') + (row.satuan === 'minggu' ? ' (' + (Number(row.minggu) || 0) + ' minggu)' : '');
             } else {
                 input.value = Number(row[key]).toLocaleString('id-ID');
             }

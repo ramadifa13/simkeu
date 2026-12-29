@@ -457,7 +457,7 @@ $pilihAngsuran='<div class="ui-ly-field"><label class="form-label">Angsuran</lab
 $dendaData=[];
 foreach ($histori as $ha) {
     $dh=hitungDendaAngsuran($db,$ha,$p['jumlah_pinjaman']);
-    $dendaData[$ha['id']]=['hari'=>$dh['hari_telat'],'tarif'=>$dh['per_hari'],'satuan'=>$dh['satuan_tarif'],'minggu'=>$dh['minggu_dihitung'],'total'=>(float)$ha['denda'],'sisa'=>max(0,$ha['denda']-$ha['denda_dibayar'])];
+    $dendaData[$ha['id']]=['hari'=>$dh['hari_telat'],'tarif'=>tarifDendaEfektif($ha,$dh),'manual'=>!empty($ha['denda_manual']) && !empty($dh['memerlukan_jaminan']),'satuan'=>$dh['satuan_tarif'],'minggu'=>$dh['minggu_dihitung'],'total'=>(float)$ha['denda'],'sisa'=>max(0,$ha['denda']-$ha['denda_dibayar'])];
 }
 $dendaRingkasan='<div class="ui-ly-field"><label class="form-label">Nama nasabah</label><input class="form-control" readonly value="'.layananEscape($p['nama_lengkap']).'"></div>'
     .'<div class="denda-auto-fields ui-ly-denda-grid" data-denda="'.layananEscape(json_encode($dendaData)).'">'
